@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+.env
+.env*.local
+*.tsbuildinfo
+next-env.d.ts
+tools/cold_descent_preview.json
+__pycache__/
+*.pyc
+raw-data/
+design-inspo/*.mp4
+test_*.mjs
+diag_*.mjs

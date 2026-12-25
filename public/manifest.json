@@ -1,0 +1,19 @@
+{
+  "name": "Lingozera Akademi — LingoLab",
+  "short_name": "Lingozera",
+  "description": "Kişiselleştirilmiş Comprehensible Input İngilizce Hikâye Stüdyosu ve Akademik Okuyucu",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAF7F0",
+  "theme_color": "#0B4F32",
+  "lang": "tr",
+  "icons": [
+    {
+      "src": "/brand/crest-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
