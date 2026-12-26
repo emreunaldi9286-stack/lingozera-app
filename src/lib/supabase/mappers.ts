@@ -21,6 +21,7 @@ export interface DbGrammarRow {
   scope_summary_tr: string;
   lesson_notes_md: string | null;
   youtube_url: string | null;
+  is_youtube_visible?: boolean | null;
   sort_order: number;
 }
 
@@ -161,6 +162,7 @@ export function mapDbGrammarToTopic(row: DbGrammarRow): GrammarTopic {
       row.youtube_url ||
       fallback?.youtubeUrl ||
       "https://www.youtube.com/embed/M7lc1UVf-VE",
+    youtubeVisible: row.is_youtube_visible !== false,
   };
 }
 
@@ -358,6 +360,7 @@ export function mapDbBookToShowcase(
             chapterHeading:
               p.chapter_heading || `PAGE ${p.page_number} • ${row.title.toUpperCase()}`,
             illustrationTheme: defaultTheme,
+            illustrationUrl: p.illustration_url || null,
             illustrationCaption: p.illustration_caption || row.subtitle_tr || row.title,
             audioUrl: p.audio_url || null,
             audioVoiceId: p.audio_url?.startsWith("/audio/showcase/")
@@ -430,6 +433,7 @@ export function mapDbBookToShowcase(
       ? row.excluded_grammar_codes
       : [],
     coverAccent: inferCoverAccent(row.slug, row.title, row.visibility),
+    coverImageUrl: row.cover_image_url || null,
     pages,
   };
 }

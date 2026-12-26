@@ -3,6 +3,13 @@ const nextConfig = {
   reactStrictMode: true,
   images: {
     unoptimized: true,
+    dangerouslyAllowSVG: true,
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "**.supabase.co",
+      },
+    ],
   },
   serverExternalPackages: ["@andresaya/edge-tts", "ws"],
 };

@@ -151,6 +151,16 @@ export interface AuthActionResult {
   errorTr?: string;
 }
 
+export interface GenerateBookActionResult {
+  ok: boolean;
+  code?: string;
+  errorTr?: string;
+  refunded?: boolean;
+  creditBalance?: number;
+  bookId?: string;
+  adminImageNoteTr?: string | null;
+}
+
 interface LingoContextValue {
   // Gerçek Supabase Auth & Oturum
   authUser: User | null;
@@ -201,6 +211,8 @@ interface LingoContextValue {
   demoCredits: number;
   addDemoCredits: (amount: number) => void;
   addCredits: (amount: number) => void;
+  syncCreditBalance: (balance: number) => void;
+  refreshCredits: () => Promise<number | null>;
 
   // Tam Özelleştirilebilir Akıllı Pomodoro & 300 Saat Dinleme Motoru
   pomodoroSeconds: number;
@@ -255,6 +267,10 @@ interface LingoContextValue {
     code: string,
     url: string
   ) => Promise<{ ok: boolean; errorTr?: string }>;
+  grammarVideosEnabled: boolean;
+  setGlobalGrammarVideosVisibility: (
+    visible: boolean
+  ) => Promise<{ ok: boolean; errorTr?: string }>;
   showGrammarVideos: boolean;
   setShowGrammarVideos: (v: boolean) => void;
   grammarRules: Record<string, GrammarUserRule>;
@@ -266,7 +282,7 @@ interface LingoContextValue {
   updateStudio: (patch: Partial<StudioConfig>) => void;
   calculatedStudioCost: number;
   estimatedAudioMinutes: number;
-  generateBookFromStudio: () => boolean;
+  generateBookFromStudio: () => Promise<GenerateBookActionResult>;
   startStoryFromSelectedWords: (words: string[]) => void;
 
   // Kitaplar & Okuyucu (Ekran 7-9, 12)
@@ -857,7 +873,7 @@ export function LingoProvider({ children }: { children: React.ReactNode }) {
           supabase
             .from("grammar_topics")
             .select(
-              "id, code, cefr_level, stage_number, title_tr, scope_summary_tr, lesson_notes_md, youtube_url, sort_order"
+              "id, code, cefr_level, stage_number, title_tr, scope_summary_tr, lesson_notes_md, youtube_url, is_youtube_visible, sort_order"
             )
             .order("sort_order", { ascending: true }),
           supabase
@@ -1230,6 +1246,8 @@ export function LingoProvider({ children }: { children: React.ReactNode }) {
       } else if (event === "SIGNED_OUT") {
         setUserNameState("Misafir");
         setCredits(0);
+        setDemoCredits(0);
+        setStudio((prev) => ({ ...prev, simulateFreeWall: false }));
         setBaseListeningSeconds(0);
         setTodaySessionSeconds(0);
         setPomodoroCompletedCycles(0);
@@ -2023,6 +2041,44 @@ export function LingoProvider({ children }: { children: React.ReactNode }) {
     [isAdmin, supabase]
   );
 
+  const grammarVideosEnabled = useMemo(
+    () => grammarTopics.some((t) => t.youtubeVisible !== false),
+    [grammarTopics]
+  );
+
+  const setGlobalGrammarVideosVisibility = useCallback(
+    async (visible: boolean): Promise<{ ok: boolean; errorTr?: string }> => {
+      if (!isAdmin) {
+        return {
+          ok: false,
+          errorTr:
+            "Bu işlem kilitlidir. Yalnızca yönetici (admin) yetkili hesaplar genel site ayarlarını değiştirebilir.",
+        };
+      }
+
+      const { error } = await supabase
+        .from("grammar_topics")
+        .update({ is_youtube_visible: visible })
+        .gt("id", 0);
+
+      if (error) {
+        return {
+          ok: false,
+          errorTr: `Genel video ayarı güncellenemedi: ${error.message}`,
+        };
+      }
+
+      setGrammarTopics((prev) =>
+        prev.map((t) => ({ ...t, youtubeVisible: visible }))
+      );
+      if (!visible) {
+        setShowGrammarVideos(false);
+      }
+      return { ok: true };
+    },
+    [isAdmin, supabase]
+  );
+
   const addAdminShowcaseBook = useCallback(
     async (
       title: string,
@@ -2136,108 +2192,181 @@ export function LingoProvider({ children }: { children: React.ReactNode }) {
     return Math.max(4, Math.round(studio.targetPages * 1.75));
   }, [studio.sliderMode, studio.targetPages, studio.targetMinutes]);
 
-  const generateBookFromStudio = (): boolean => {
-    // KRİTİK: Gerçek credit_balance 0 ise (veya Free Wall önizlemesi açıksa) üretim kesinlikle bloklanır!
-    const effectiveCredits = studio.simulateFreeWall ? 0 : credits;
-    if (effectiveCredits < calculatedStudioCost) {
-      return false;
+  const generateBookFromStudio = useCallback(async (): Promise<GenerateBookActionResult> => {
+    // Free Duvarı önizleme anahtarı yalnızca Admin testinde geçerlidir
+    if (isAdmin && studio.simulateFreeWall) {
+      return {
+        ok: false,
+        code: "INSUFFICIENT_CREDITS",
+        errorTr:
+          "Free kullanıcı kredi duvarı önizlemesi açık. Üretim yapmak için önizlemeyi kapatın.",
+      };
     }
 
-    // Zero-Burn kuralı: Harici ücretli API yok; yalnızca yerel önizleme kitap kartı oluşturur,
-    // istemciden ASLA profiles.credit_balance düşürmeye kalkmaz!
+    if (!authUserRef.current) {
+      showToast(
+        "Kişiye özel kitap üretebilmek için önce giriş yapmalısın.",
+        "warning",
+        { label: "Giriş Yap", screen: 1 }
+      );
+      return {
+        ok: false,
+        code: "UNAUTHORIZED",
+        errorTr:
+          "Kişiye özel kitap üretebilmek için önce Lingozera hesabınızla giriş yapmalısınız.",
+      };
+    }
+
     const excludedCodes = Object.entries(grammarRules)
       .filter(([, rule]) => rule.excluded)
       .map(([code]) => code);
 
-    const featuredWords = studio.selectedWords.slice(0, 4);
-    const w1 = featuredWords[0] || "breeze";
-    const w2 = featuredWords[1] || "extraordinary";
-    const w3 = featuredWords[2] || "serene";
+    // Seçili Phrasal Verb gruplarından örnek fiilleri de hedef listeye ekle
+    const groupVerbs = phrasalVerbsMaster
+      .filter((pv) => studio.selectedPhrasalGroups.includes(pv.group))
+      .slice(0, 6)
+      .map((pv) => pv.verb);
 
-    const newBook: ShowcaseBook = {
-      id: `studio-${Date.now()}`,
-      title:
-        studio.topicText.length > 4
-          ? `${studio.level} Stüdyo Hikâyesi: Glacies & Meltem`
-          : `Personalized ${studio.level} Story`,
-      subtitleTr: `${studio.artStyle} • ${studio.selectedWords.length} Hedef Kelime • ${excludedCodes.length} Hariç Gramer`,
-      level: studio.level,
-      category: "my_books",
-      status: "in_progress",
-      progressPercent: 12,
-      artStyle: studio.artStyle,
-      visualMode:
-        studio.visualMode === "text_only"
-          ? "Sadece Yazı"
-          : studio.visualFrequency === "low"
-          ? "Az Görselli"
-          : "Bol Görselli Stüdyo",
-      estimatedMinutes: estimatedAudioMinutes,
-      creditsSpent: calculatedStudioCost,
-      authorLabel: `${userName} • Kişisel Stüdyo`,
-      targetPhrasalCount: studio.selectedPhrasalGroups.length * 6,
-      excludedGrammarCodes: excludedCodes,
-      coverAccent: "emerald",
-      pages: [
-        {
-          pageNumber: 1,
-          chapterHeading: `PAGE 1 • CUSTOM ${studio.level} STORY`,
-          illustrationTheme: "emerald_library",
-          illustrationCaption: `${studio.artStyle} tarzında üretilen sahne: ${studio.topicText.slice(0, 75)}`,
-          sentences: [
-            {
-              id: `gen-1`,
-              en: `A gentle ${w1} moved across the silent valley as the traveler opened the ancient map.`,
-              tr: `Gezgin kadim haritayı açarken sessiz vadinin üzerinden hafif bir esinti (${w1}) geçti.`,
-              chunks: [
-                `A gentle ${w1}`,
-                "moved across the silent valley",
-                "as the traveler",
-                "opened the ancient map.",
-              ],
-            },
-            {
-              id: `gen-2`,
-              en: `With ${w2} patience and a ${w3} mind, she began to figure out every hidden symbol.`,
-              tr: `Olağanüstü (${w2}) bir sabır ve dingin (${w3}) bir zihinle her gizli sembolü çözmeye başladı.`,
-              chunks: [
-                `With ${w2} patience`,
-                `and a ${w3} mind,`,
-                "she began to figure out",
-                "every hidden symbol.",
-              ],
-            },
-            {
-              id: `gen-3`,
-              en: "She refused to chicken out and decided to carry on toward the emerald summit.",
-              tr: "Korkup vazgeçmeyi reddetti ve zümrüt zirveye doğru devam etmeye karar verdi.",
-              chunks: [
-                "She refused to chicken out",
-                "and decided to carry on",
-                "toward the emerald summit.",
-              ],
-            },
-          ],
-        },
-      ],
-    };
+    const combinedTargetWords = Array.from(
+      new Set([...studio.selectedWords, ...groupVerbs])
+    ).slice(0, 18);
 
-    setBooks((prev) => [newBook, ...prev]);
-    setActiveBookId(newBook.id);
-    setCurrentPageIndex(0);
-    setCurrentSentenceIndex(0);
-    setCurrentChunkIndex(0);
-    setActiveScreenState(7);
-    return true;
-  };
+    try {
+      const res = await fetch("/api/books/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cefrLevel: studio.level,
+          targetPages: studio.targetPages,
+          targetWords: combinedTargetWords,
+          excludedGrammarCodes: excludedCodes,
+          topicText: studio.topicText,
+          interests: studio.selectedInterests,
+          visualMode: studio.visualMode,
+          visualFrequency: studio.visualFrequency,
+          visualQuality: studio.visualQuality,
+          artStyle: studio.artStyle,
+          narratorVoiceId: narratorVoice,
+        }),
+      });
 
-  const startStoryFromSelectedWords = (words: string[]) => {
-    setStudio((prev) => ({
-      ...prev,
-      selectedWords: Array.from(new Set([...words, ...prev.selectedWords])).slice(0, 18),
-    }));
-    setActiveScreenState(4);
-  };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        error?: string;
+        refunded?: boolean;
+        creditBalance?: number | null;
+        creditsSpent?: number;
+        book?: ShowcaseBook;
+        adminImageNoteTr?: string | null;
+        adminImageStatusTr?: string | null;
+      };
+
+      if (typeof data.creditBalance === "number") {
+        setCredits(data.creditBalance);
+      }
+
+      if (!res.ok || !data.ok || !data.book) {
+        const errorMsg =
+          data.error || "Kitap üretilirken beklenmeyen bir sorun oluştu.";
+        showToast(errorMsg, "warning");
+        return {
+          ok: false,
+          code: data.code || `HTTP_${res.status}`,
+          errorTr: errorMsg,
+          refunded: Boolean(data.refunded),
+          creditBalance:
+            typeof data.creditBalance === "number" ? data.creditBalance : undefined,
+        };
+      }
+
+      const adminStatusText = isAdmin
+        ? data.adminImageStatusTr || data.adminImageNoteTr || null
+        : null;
+      const createdBook: ShowcaseBook = {
+        ...data.book,
+        adminImageStatusTr: adminStatusText,
+      };
+      setBooks((prev) => [
+        createdBook,
+        ...prev.filter((b) => b.id !== createdBook.id),
+      ]);
+      setActiveBookId(createdBook.id);
+      setCurrentPageIndex(0);
+      setCurrentSentenceIndex(0);
+      setCurrentChunkIndex(0);
+      setIsPlayingAudio(false);
+
+      if (isAdmin && adminStatusText) {
+        showToast(
+          `"${createdBook.title}" hazır • ${adminStatusText}`,
+          "info"
+        );
+      } else {
+        showToast(
+          `"${createdBook.title}" başarıyla üretildi ve kütüphanene kaydedildi!`,
+          "success"
+        );
+      }
+
+      return {
+        ok: true,
+        creditBalance:
+          typeof data.creditBalance === "number" ? data.creditBalance : undefined,
+        bookId: createdBook.id,
+        adminImageNoteTr: adminStatusText,
+      };
+    } catch {
+      const fallbackErr =
+        "Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyebilirsiniz.";
+      showToast(fallbackErr, "warning");
+      return {
+        ok: false,
+        code: "NETWORK_ERROR",
+        errorTr: fallbackErr,
+      };
+    }
+  }, [
+    grammarRules,
+    isAdmin,
+    narratorVoice,
+    phrasalVerbsMaster,
+    showToast,
+    studio.artStyle,
+    studio.level,
+    studio.selectedInterests,
+    studio.selectedPhrasalGroups,
+    studio.selectedWords,
+    studio.simulateFreeWall,
+    studio.targetPages,
+    studio.topicText,
+    studio.visualFrequency,
+    studio.visualMode,
+    studio.visualQuality,
+  ]);
+
+  const startStoryFromSelectedWords = useCallback(
+    (words: string[]) => {
+      const cleaned = Array.from(
+        new Set(words.map((w) => w.trim()).filter(Boolean))
+      ).slice(0, 18);
+      if (cleaned.length > 0) {
+        setStudio((prev) => ({
+          ...prev,
+          selectedWords: cleaned,
+        }));
+        showToast(
+          `${cleaned.length} seçili kelime Kitap Stüdyosu'na aktarıldı.`,
+          "success"
+        );
+      }
+      setActiveScreenState(4);
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem("lingozera_active_screen", "4");
+      }
+    },
+    [showToast]
+  );
 
   // =========================================================================
   // KİŞİSEL METİN / MAKALE YÜKLEME (EKRAN 12 -> SUPABASE user_uploads)
@@ -2401,6 +2530,26 @@ export function LingoProvider({ children }: { children: React.ReactNode }) {
     setDemoCredits((c) => c + amt);
   }, []);
 
+  const syncCreditBalance = useCallback((balance: number) => {
+    if (Number.isFinite(balance) && balance >= 0) {
+      setCredits(Math.round(balance));
+    }
+  }, []);
+
+  const refreshCredits = useCallback(async (): Promise<number | null> => {
+    const user = authUserRef.current;
+    if (!user) return null;
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("credit_balance")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (error || !data) return null;
+    const fresh = Number(data.credit_balance ?? 0);
+    setCredits(fresh);
+    return fresh;
+  }, [supabase]);
+
   const value: LingoContextValue = {
     authUser,
     authEmail,
@@ -2435,6 +2584,8 @@ export function LingoProvider({ children }: { children: React.ReactNode }) {
     demoCredits,
     addDemoCredits,
     addCredits: addDemoCredits,
+    syncCreditBalance,
+    refreshCredits,
     pomodoroSeconds,
     pomodoroTotalPhaseSeconds,
     pomodoroRunning,
@@ -2472,6 +2623,8 @@ export function LingoProvider({ children }: { children: React.ReactNode }) {
     knownWordCountByBand,
     grammarTopics,
     updateGrammarVideoUrl,
+    grammarVideosEnabled,
+    setGlobalGrammarVideosVisibility,
     showGrammarVideos,
     setShowGrammarVideos,
     grammarRules,

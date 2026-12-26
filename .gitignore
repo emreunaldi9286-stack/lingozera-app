@@ -1,7 +1,9 @@
 node_modules/
 .next/
 out/
+.vercel/
 .env
+.env.*
 .env*.local
 *.tsbuildinfo
 next-env.d.ts
@@ -9,6 +11,10 @@ tools/cold_descent_preview.json
 __pycache__/
 *.pyc
 raw-data/
+*.mp4
 design-inspo/*.mp4
-test_*.mjs
-diag_*.mjs
+test_*
+diag_*
+temp_*
+*.tmp
+*.log

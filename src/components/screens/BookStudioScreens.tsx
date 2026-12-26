@@ -3126,12 +3126,17 @@ export function Screen6StudioStep4() {
     calculatedStudioCost,
     estimatedAudioMinutes,
     credits,
+    isAdmin,
     grammarRules,
     generateBookFromStudio,
     setActiveScreen,
   } = useLingo();
 
   const [showFreeAlert, setShowFreeAlert] = useState(false);
+  const [generationError, setGenerationError] = useState<{
+    message: string;
+    refunded: boolean;
+  } | null>(null);
   const [generationPhase, setGenerationPhase] = useState<
     "idle" | "weaving" | "ready"
   >("idle");
@@ -3139,10 +3144,14 @@ export function Screen6StudioStep4() {
 
   const timersRef = useRef<number[]>([]);
 
+  const clearTimers = () => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  };
+
   useEffect(() => {
     return () => {
-      timersRef.current.forEach((id) => window.clearTimeout(id));
-      timersRef.current = [];
+      clearTimers();
     };
   }, []);
 
@@ -3154,30 +3163,53 @@ export function Screen6StudioStep4() {
     [grammarRules]
   );
 
-  const effectiveCredits = studio.simulateFreeWall ? 0 : credits;
+  const effectiveCredits = isAdmin && studio.simulateFreeWall ? 0 : credits;
   const isBlockedByWall = effectiveCredits < calculatedStudioCost;
 
-  const handleConfirmGenerate = () => {
+  const handleConfirmGenerate = async () => {
     if (generationPhase !== "idle") return;
     if (isBlockedByWall) {
       setShowFreeAlert(true);
       return;
     }
 
-    // 2.2 Saniyelik "Kitabınız Dokunuyor" Canlı Birleştirme & Yıldızlı Zümrüt Dalga Şovu (0 TL)
+    setGenerationError(null);
+    setShowFreeAlert(false);
     setGenerationPhase("weaving");
     setWeaveStep(1);
 
-    const t1 = window.setTimeout(() => setWeaveStep(2), 460);
-    const t2 = window.setTimeout(() => setWeaveStep(3), 920);
-    const t3 = window.setTimeout(() => {
-      setGenerationPhase("ready");
-    }, 1350);
-    const t4 = window.setTimeout(() => {
-      generateBookFromStudio();
-    }, 2250);
+    // Gerçek üretim hattı çalışırken 4 aşamalı ilerleme akışı:
+    // 1: Hikâye yazılıyor -> 2: Stüdyo seslendirme -> 3: Görseller hazırlanıyor -> 4: Kütüphaneye kaydediliyor
+    clearTimers();
+    const t1 = window.setTimeout(() => setWeaveStep(2), 3200);
+    const t2 = window.setTimeout(() => setWeaveStep(3), 7500);
+    const t3 = window.setTimeout(() => setWeaveStep(4), 12500);
+    timersRef.current = [t1, t2, t3];
 
-    timersRef.current = [t1, t2, t3, t4];
+    const result = await generateBookFromStudio();
+    clearTimers();
+
+    if (result.ok) {
+      setWeaveStep(4);
+      setGenerationPhase("ready");
+      const openTimer = window.setTimeout(() => {
+        setActiveScreen(7);
+      }, 950);
+      timersRef.current = [openTimer];
+    } else {
+      setGenerationPhase("idle");
+      setWeaveStep(0);
+      if (result.code === "INSUFFICIENT_CREDITS") {
+        setShowFreeAlert(true);
+      } else {
+        setGenerationError({
+          message:
+            result.errorTr ||
+            "Kitap üretimi sırasında beklenmeyen bir sorun oluştu.",
+          refunded: Boolean(result.refunded),
+        });
+      }
+    }
   };
 
   const visualPackageSummary =
@@ -3205,8 +3237,8 @@ export function Screen6StudioStep4() {
           </h1>
         </div>
 
-        {/* Vitrin Test Anahtarı: Free Kullanıcı Kredi Duvarı Önizlemesi (Gerçek 0 Kredide Otomatik Kilitlidir) */}
-        {credits > 0 ? (
+        {/* Admin Test Anahtarı: Free Kullanıcı Kredi Duvarı Önizlemesi (Yalnızca Admin'e görünür) */}
+        {isAdmin && credits > 0 ? (
           <button
             type="button"
             onClick={() => {
@@ -3228,12 +3260,12 @@ export function Screen6StudioStep4() {
                 : "Free Kullanıcı Duvarını Önizle"}
             </span>
           </button>
-        ) : (
+        ) : credits <= 0 ? (
           <span className="self-start sm:self-auto min-h-[42px] px-3.5 py-2 rounded-full bg-amber-500/15 border border-amber-400/60 text-xs font-extrabold text-amber-900 dark:text-gold-bright inline-flex items-center gap-2">
             <Lock className="w-3.5 h-3.5 shrink-0" />
-            <span>Canlı Bakiye: 0 Kredi • Free Duvarı Otomatik Aktif</span>
+            <span>Mevcut Bakiye: 0 Kredi • Ücretsiz Plan</span>
           </span>
-        )}
+        ) : null}
       </div>
 
       <StudioStepper step={4} />
@@ -3451,7 +3483,7 @@ export function Screen6StudioStep4() {
                       </span>
                       <div className="space-y-1">
                         <h3 className="font-serif font-bold text-base text-amber-950 dark:text-[#FEF08A]">
-                          Ücretsiz (Free) Plan Kredi Duvarı — Harici Motor Kilitli ({effectiveCredits} Kredi)
+                          Kişisel Kitap Üretimi İçin Kredi Gerekli ({effectiveCredits} Kredi)
                         </h3>
                         <p className="text-xs text-amber-950/85 dark:text-amber-100/90 leading-relaxed">
                           Ücretsiz planda hazır vitrin kitapları, Oxford 3000–5000 kelime takibi, 50 konuluk Gramer Akademisi ve kendi metninizi tarayıcı sesiyle okuma tamamen ücretsizdir. Sıfırdan kişiselleştirilmiş sesli ve görselli kitap üretimi için{" "}
@@ -3478,6 +3510,36 @@ export function Screen6StudioStep4() {
                       >
                         Ücretsiz Vitrin Kitaplarını Oku (0 TL)
                       </button>
+                    </div>
+                  </motion.div>
+                )}
+
+                {/* ÜRETİM HATA & OTOMATİK KREDİ İADESİ BİLDİRİMİ */}
+                {generationError && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-rose-50/92 via-amber-50/85 to-white/90 dark:from-[#3B1219]/85 dark:via-[#2A1511]/85 dark:to-[#18120B]/90 backdrop-blur-xl border-[1.5px] border-rose-400/65 p-4 space-y-2 shadow-md"
+                  >
+                    <div className="flex items-start gap-3">
+                      <span className="w-9 h-9 rounded-2xl bg-rose-500/15 border border-rose-400/50 flex items-center justify-center text-rose-700 dark:text-rose-300 shrink-0">
+                        <AlertTriangle className="w-4.5 h-4.5" />
+                      </span>
+                      <div className="space-y-1 flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="font-serif font-bold text-sm text-rose-950 dark:text-rose-200">
+                            Üretim Tamamlanamadı
+                          </h3>
+                          {generationError.refunded && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-[10.5px] font-extrabold text-emerald-800 dark:text-emerald-200">
+                              Kredi Otomatik İade Edildi ✓
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-rose-950/85 dark:text-rose-100/90 leading-relaxed">
+                          {generationError.message}
+                        </p>
+                      </div>
                     </div>
                   </motion.div>
                 )}
@@ -3700,10 +3762,14 @@ export function Screen6StudioStep4() {
                         {generationPhase === "ready"
                           ? `${calculatedStudioCost} Kredi onaylandı • Etkileşimli Kitap Okuyucu açılıyor`
                           : weaveStep === 1
-                          ? "Hedef kelimeler i+1 bağlamına yerleştiriliyor..."
+                          ? "1/4 • Hikâye yazılıyor (Hedef kelimeler ve gramer filtresi işleniyor)..."
                           : weaveStep === 2
-                          ? "Hariç tutulan gramer yapıları kilitleniyor..."
-                          : "Stüdyo seslendirme ve görsel atmosfer birleştiriliyor..."}
+                          ? "2/4 • Stüdyo seslendirme ve milisaniyelik öbek zamanlaması üretiliyor..."
+                          : weaveStep === 3
+                          ? studio.visualMode === "text_only"
+                            ? "3/4 • Sayfa düzeni ve ses akışı eşitleniyor..."
+                            : "3/4 • Seçilen sanat tarzında görseller hazırlanıyor..."
+                          : "4/4 • Yeni kitabınız bulut kütüphanenize kaydediliyor..."}
                       </p>
                     </div>
                   </div>

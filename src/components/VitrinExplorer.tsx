@@ -14,9 +14,14 @@ import {
 import { SCREEN_DIRECTORY, ScreenId, useLingo } from "@/context/LingoContext";
 
 export function VitrinExplorer() {
-  const { activeScreen, setActiveScreen } = useLingo();
+  const { activeScreen, setActiveScreen, isAdmin } = useLingo();
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
+
+  // Canlı ürün görünümü: Geliştirici/Vitrin gezgini yalnızca doğrulanmış Admin hesabında DOM'da yer alır
+  if (!isAdmin) {
+    return null;
+  }
 
   const goPrev = () => {
     const prev = activeScreen > 1 ? ((activeScreen - 1) as ScreenId) : 13;

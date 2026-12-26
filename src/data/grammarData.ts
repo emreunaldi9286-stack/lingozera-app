@@ -37,6 +37,7 @@ export interface GrammarTopic {
   exampleTr: string;
   tipTr: string;
   youtubeUrl: string;
+  youtubeVisible?: boolean;
 }
 
 // @raw-data/Lingozera Akademi İngilizce Gramer Müfredatı.pdf — Tam 50 Özgün Konu (LG-01 – LG-50)

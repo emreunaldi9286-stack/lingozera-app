@@ -1667,10 +1667,10 @@ const GRAMMAR_STAGES = [
 
 export function Screen11GrammarAcademy() {
   const {
+    isAdmin,
     grammarTopics,
     grammarRules,
-    showGrammarVideos,
-    setShowGrammarVideos,
+    grammarVideosEnabled,
     toggleGrammarKnown,
     toggleGrammarExcluded,
     speakEnglishText,
@@ -1684,8 +1684,8 @@ export function Screen11GrammarAcademy() {
   const [selectedCode, setSelectedCode] = useState<string>("LG-15");
   const [openStages, setOpenStages] = useState<number[]>([2, 3]);
 
-  // KRİTİK ÖZELLİK: Genel & Konu Bazlı Tek Tuşla YouTube Videosu Göster / Gizle (Admin Paneli ile Senkronize)
-  const globalShowVideos = showGrammarVideos;
+  // Kişisel oturum içi video çekmecesi görünümü (Site geneli görünürlük Admin tarafından grammar_topics üzerinden yönetilir)
+  const [localAllVideosOpen, setLocalAllVideosOpen] = useState<boolean>(false);
   const [topicVideoOverride, setTopicVideoOverride] = useState<Record<string, boolean>>({});
 
   const activeTopic =
@@ -1695,20 +1695,26 @@ export function Screen11GrammarAcademy() {
     excluded: false,
   };
 
+  const canWatchActiveVideo =
+    grammarVideosEnabled && activeTopic.youtubeVisible !== false;
+
   const isActiveVideoOpen =
-    topicVideoOverride[activeTopic.code] !== undefined
+    canWatchActiveVideo &&
+    (topicVideoOverride[activeTopic.code] !== undefined
       ? topicVideoOverride[activeTopic.code]
-      : globalShowVideos;
+      : localAllVideosOpen);
 
   const handleToggleGlobalVideos = () => {
-    const next = !globalShowVideos;
-    setShowGrammarVideos(next);
+    if (!grammarVideosEnabled) return;
+    const next = !localAllVideosOpen;
+    setLocalAllVideosOpen(next);
     setTopicVideoOverride({});
   };
 
   const handleToggleTopicVideo = (code: string) => {
+    if (!canWatchActiveVideo) return;
     setTopicVideoOverride((prev) => {
-      const current = prev[code] !== undefined ? prev[code] : globalShowVideos;
+      const current = prev[code] !== undefined ? prev[code] : localAllVideosOpen;
       return { ...prev, [code]: !current };
     });
   };
@@ -1823,26 +1829,36 @@ export function Screen11GrammarAcademy() {
               </span>
             </button>
 
-            {/* GENEL SIVI CAM ANAHTAR: Tüm Ders Videoları Göster / Gizle */}
-            <div className="liquid-pill min-h-[44px] px-3.5 py-1.5 rounded-2xl border border-gold/45 inline-flex items-center gap-3">
-              <div className="flex items-center gap-1.5">
-                <Clapperboard className="w-4 h-4 text-[#9A6B10] dark:text-gold-bright shrink-0" />
-                <div className="leading-tight">
-                  <p className="text-[11px] font-extrabold text-[#13221B] dark:text-white">
-                    Tüm Ders Videoları
-                  </p>
-                  <p className="text-[10px] font-bold text-[#4A5550] dark:text-[#B4D0C2]">
-                    {globalShowVideos ? "Gösteriliyor" : "Gizli (Ferah Mod)"}
-                  </p>
+            {/* KİŞİSEL SIVI CAM ANAHTAR: Yalnızca yönetici site genelinde videolara izin verdiğinde görünür */}
+            {grammarVideosEnabled ? (
+              <div className="liquid-pill min-h-[44px] px-3.5 py-1.5 rounded-2xl border border-gold/45 inline-flex items-center gap-3">
+                <div className="flex items-center gap-1.5">
+                  <Clapperboard className="w-4 h-4 text-[#9A6B10] dark:text-gold-bright shrink-0" />
+                  <div className="leading-tight">
+                    <p className="text-[11px] font-extrabold text-[#13221B] dark:text-white">
+                      Video Çekmeceleri
+                    </p>
+                    <p className="text-[10px] font-bold text-[#4A5550] dark:text-[#B4D0C2]">
+                      {localAllVideosOpen ? "Açık" : "Gizli (Ferah Mod)"}
+                    </p>
+                  </div>
                 </div>
+                <AcademyLiquidSwitch
+                  checked={localAllVideosOpen}
+                  onChange={handleToggleGlobalVideos}
+                  variant="gold"
+                  ariaLabel="Ders video çekmecelerini göster veya gizle"
+                />
               </div>
-              <AcademyLiquidSwitch
-                checked={globalShowVideos}
-                onChange={handleToggleGlobalVideos}
-                variant="gold"
-                ariaLabel="Tüm ders videolarını göster veya gizle"
-              />
-            </div>
+            ) : isAdmin ? (
+              <button
+                type="button"
+                onClick={() => setActiveScreen(13)}
+                className="liquid-pill min-h-[44px] px-3.5 py-2 rounded-2xl border border-amber-400/55 text-[11px] font-extrabold text-[#9A6B10] dark:text-gold-bright cursor-pointer"
+              >
+                Admin: Videolar Ziyaretçilere Gizli
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -2235,36 +2251,38 @@ export function Screen11GrammarAcademy() {
               </div>
             </div>
 
-            {/* KRİTİK ÖZELLİK: Işıklı Sıvı Cam "🎬 Ders Videosunu Göster / Gizle" Düğmesi */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() => handleToggleTopicVideo(activeTopic.code)}
-                className={`min-h-[46px] px-4 sm:px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold inline-flex items-center gap-2.5 transition-all cursor-pointer border ${
-                  isActiveVideoOpen
-                    ? "bg-gradient-to-r from-[#0B4F32] via-[#107248] to-[#0B4F32] text-[#FEF08A] border-gold/80 shadow-[0_12px_28px_-6px_rgba(16,185,129,0.45),0_0_20px_-4px_rgba(226,193,90,0.42),inset_0_1.5px_1px_rgba(255,255,255,0.45)]"
-                    : "liquid-pill text-[#0B4F32] dark:text-gold-bright border-gold/55 hover:scale-[1.01] shadow-[0_10px_24px_-8px_rgba(200,155,43,0.34)]"
-                }`}
-              >
-                <span className="text-base leading-none">🎬</span>
-                <span>
-                  {isActiveVideoOpen
-                    ? "Ders Videosunu Gizle"
-                    : "Ders Videosunu Göster"}
-                </span>
-                {isActiveVideoOpen ? (
-                  <EyeOff className="w-4 h-4 shrink-0" />
-                ) : (
-                  <Eye className="w-4 h-4 shrink-0" />
-                )}
-              </button>
+            {/* KRİTİK ÖZELLİK: Işıklı Sıvı Cam "🎬 Ders Videosunu Göster / Gizle" Düğmesi (Yalnızca Admin izin verdiğinde aktif) */}
+            {canWatchActiveVideo && (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleToggleTopicVideo(activeTopic.code)}
+                  className={`min-h-[46px] px-4 sm:px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold inline-flex items-center gap-2.5 transition-all cursor-pointer border ${
+                    isActiveVideoOpen
+                      ? "bg-gradient-to-r from-[#0B4F32] via-[#107248] to-[#0B4F32] text-[#FEF08A] border-gold/80 shadow-[0_12px_28px_-6px_rgba(16,185,129,0.45),0_0_20px_-4px_rgba(226,193,90,0.42),inset_0_1.5px_1px_rgba(255,255,255,0.45)]"
+                      : "liquid-pill text-[#0B4F32] dark:text-gold-bright border-gold/55 hover:scale-[1.01] shadow-[0_10px_24px_-8px_rgba(200,155,43,0.34)]"
+                  }`}
+                >
+                  <span className="text-base leading-none">🎬</span>
+                  <span>
+                    {isActiveVideoOpen
+                      ? "Ders Videosunu Gizle"
+                      : "Ders Videosunu Göster"}
+                  </span>
+                  {isActiveVideoOpen ? (
+                    <EyeOff className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <Eye className="w-4 h-4 shrink-0" />
+                  )}
+                </button>
 
-              <span className="text-[11px] font-bold text-[#4A5550] dark:text-[#B4D0C2]">
-                {isActiveVideoOpen
-                  ? "Sinema çekmecesi açık • Ücretsiz Plan (0 TL)"
-                  : "Video gizli — Ders notları tam boy ferah görünümde"}
-              </span>
-            </div>
+                <span className="text-[11px] font-bold text-[#4A5550] dark:text-[#B4D0C2]">
+                  {isActiveVideoOpen
+                    ? "Sinema çekmecesi açık • Ücretsiz Plan (0 TL)"
+                    : "Video gizli — Ders notları tam boy ferah görünümde"}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* ALTIN ÇERÇEVELİ SİNEMA ÇEKMECESİ (Sadece Açıkken Yumuşak Yay Animasyonuyla Kayar) */}

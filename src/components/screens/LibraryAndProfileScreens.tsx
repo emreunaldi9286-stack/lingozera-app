@@ -16,6 +16,7 @@ import {
   Clapperboard,
   Clock,
   Coins,
+  ExternalLink,
   FileText,
   FileUp,
   Flame,
@@ -29,7 +30,10 @@ import {
   Moon,
   Palette,
   PlusCircle,
+  Receipt,
+  RefreshCw,
   Search,
+  Send,
   Shield,
   ShieldCheck,
   Sparkles,
@@ -47,6 +51,12 @@ import {
 } from "@/context/LingoContext";
 import { CefrSubLevel } from "@/data/grammarData";
 import { ShowcaseBook } from "@/data/booksAndDictionary";
+import {
+  isValidShopierCheckoutUrl,
+  SHOPIER_PACKAGES,
+  type ShopierPackage,
+  type ShopierPackageCode,
+} from "@/lib/shopier/packages";
 
 // ============================================================================
 // ORTAK SIVI CAM ANAHTAR (crafted by Needle.jpg — 3B Kalın Cam Switch)
@@ -152,6 +162,47 @@ function getCategoryLabelTr(category: ShowcaseBook["category"]) {
   if (category === "my_books") return "Kitaplarım";
   if (category === "showcase_free") return "Ücretsiz Vitrin";
   return "Topluluk Seçkisi";
+}
+
+function BookCoverImageLayer({
+  src,
+  alt,
+  compact = false,
+}: {
+  src?: string | null;
+  alt: string;
+  compact?: boolean;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) return null;
+
+  return (
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={alt}
+        loading="eager"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className="pointer-events-none absolute inset-0 w-full h-full object-cover"
+      />
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 ${
+          compact
+            ? "bg-gradient-to-t from-black/75 via-black/15 to-black/35"
+            : "bg-gradient-to-t from-[#03140D]/90 via-[#03140D]/28 to-[#03140D]/45"
+        }`}
+      />
+    </>
+  );
 }
 
 // ============================================================================
@@ -422,19 +473,26 @@ export function Screen12LibraryAndUpload() {
                       : "hover:brightness-110"
                   }`}
                 >
-                  {/* Kapak İçi Atmosferik Işık Küreleri */}
-                  <span
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute -top-10 -right-10 w-36 h-36 rounded-full blur-2xl ${palette.orbA}`}
-                  />
-                  <span
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute -bottom-10 -left-8 w-36 h-36 rounded-full blur-2xl ${palette.orbB}`}
-                  />
+                  {/* Gerçek Kitap Kapağı Görseli (Varsa) */}
+                  <BookCoverImageLayer src={book.coverImageUrl} alt={book.title} />
+
+                  {/* Kapak İçi Atmosferik Işık Küreleri (Görsel yoksa belirgin) */}
+                  {!book.coverImageUrl && (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute -top-10 -right-10 w-36 h-36 rounded-full blur-2xl ${palette.orbA}`}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute -bottom-10 -left-8 w-36 h-36 rounded-full blur-2xl ${palette.orbB}`}
+                      />
+                    </>
+                  )}
                   {/* Diyagonal Kristal Yansıma */}
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/25 via-transparent to-black/25"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/20 via-transparent to-black/25"
                   />
                   {/* Kitap Cilt Sırtı Çizgisi */}
                   <span
@@ -455,14 +513,20 @@ export function Screen12LibraryAndUpload() {
                   </div>
 
                   {/* Orta Sanatsal Amblem ve Başlık */}
-                  <div className="relative z-10 pl-2 space-y-2 my-auto">
-                    <div className="w-10 h-10 rounded-xl bg-white/12 border border-white/25 backdrop-blur-md flex items-center justify-center text-lg text-[#FEF08A] shadow-inner">
-                      {palette.motif}
-                    </div>
-                    <h3 className="font-serif font-extrabold text-base sm:text-lg text-white leading-tight line-clamp-3 drop-shadow">
+                  <div
+                    className={`relative z-10 pl-2 space-y-2 ${
+                      book.coverImageUrl ? "mt-auto mb-2" : "my-auto"
+                    }`}
+                  >
+                    {!book.coverImageUrl && (
+                      <div className="w-10 h-10 rounded-xl bg-white/12 border border-white/25 backdrop-blur-md flex items-center justify-center text-lg text-[#FEF08A] shadow-inner">
+                        {palette.motif}
+                      </div>
+                    )}
+                    <h3 className="font-serif font-extrabold text-base sm:text-lg text-white leading-tight line-clamp-3 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
                       {book.title}
                     </h3>
-                    <p className="text-[10px] text-white/75 line-clamp-1 font-medium">
+                    <p className="text-[10px] text-white/85 line-clamp-1 font-medium drop-shadow">
                       {book.artStyle} • ~{book.estimatedMinutes} dk
                     </p>
                   </div>
@@ -556,7 +620,7 @@ export function Screen12LibraryAndUpload() {
               <button
                 type="button"
                 onClick={() => openBookInReader(featuredBook.id, true)}
-                title="Sadece Sesli Kitap Modu (Ekran 8)"
+                title="Sadece Sesli Kitap Modu"
                 className="liquid-pill min-h-[44px] px-3.5 py-2 rounded-full text-xs font-extrabold text-[#0B4F32] dark:text-gold-bright inline-flex items-center gap-1.5 hover:scale-[1.02] transition cursor-pointer"
               >
                 <Headphones className="w-4 h-4 text-[#C89B2B] dark:text-gold-bright" />
@@ -744,15 +808,22 @@ export function Screen12LibraryAndUpload() {
                   {/* Mini 3B Kitap Kapağı */}
                   <div
                     onClick={() => openBookInReader(book.id, false)}
-                    className={`coverflow-book-spine w-20 sm:w-24 h-28 sm:h-32 rounded-2xl border ${palette.border} bg-gradient-to-br ${palette.bg} p-2.5 flex flex-col justify-between shrink-0 cursor-pointer hover:scale-[1.03] transition`}
+                    className={`coverflow-book-spine relative overflow-hidden w-20 sm:w-24 h-28 sm:h-32 rounded-2xl border ${palette.border} bg-gradient-to-br ${palette.bg} p-2.5 flex flex-col justify-between shrink-0 cursor-pointer hover:scale-[1.03] transition`}
                   >
-                    <span className="self-start px-1.5 py-0.5 rounded-md bg-[#E2C15A] text-[#072A1B] text-[9px] font-black">
+                    <BookCoverImageLayer
+                      src={book.coverImageUrl}
+                      alt={book.title}
+                      compact
+                    />
+                    <span className="relative z-10 self-start px-1.5 py-0.5 rounded-md bg-[#E2C15A] text-[#072A1B] text-[9px] font-black shadow-sm">
                       {book.level}
                     </span>
-                    <span className="text-xl text-[#FEF08A]/90 self-center">
-                      {palette.motif}
-                    </span>
-                    <span className="text-[9px] font-bold text-white/80 truncate">
+                    {!book.coverImageUrl && (
+                      <span className="relative z-10 text-xl text-[#FEF08A]/90 self-center">
+                        {palette.motif}
+                      </span>
+                    )}
+                    <span className="relative z-10 text-[9px] font-bold text-white/95 truncate drop-shadow">
                       {book.estimatedMinutes} dk
                     </span>
                   </div>
@@ -1028,7 +1099,7 @@ export function Screen12LibraryAndUpload() {
                       onClick={handleDemoWebArticleExtract}
                       className="liquid-pill min-h-[44px] px-4 py-2 rounded-xl text-xs font-extrabold text-[#0B4F32] dark:text-gold-bright hover:scale-[1.01] transition cursor-pointer shrink-0"
                     >
-                      Örnek Makale Getir (0 TL Demo)
+                      Örnek Makale Getir
                     </button>
                   </div>
                 )}
@@ -1113,61 +1184,50 @@ export function Screen12LibraryAndUpload() {
 //              Flowline Calendar, Traveling Light.mp4, 1797404616503.jpg,
 //              Разработка приложений.mp4, Cancellations - GymForce.mp4
 // ============================================================================
-interface ShopierPackageItem {
-  id: "starter" | "intense" | "studio";
-  title: string;
-  subtitle: string;
-  credits: number;
-  priceTl: string;
-  perCredit: string;
-  highlights: string[];
-  popular: boolean;
+interface AdminCreditMovement {
+  id: string;
+  userId: string;
+  email: string;
+  displayName: string;
+  delta: number;
+  reason: string;
+  createdAt: string;
+  shopierOrderId: string | null;
+  packageCode: string | null;
+  priceTry: number | null;
 }
 
-const SHOPIER_PACKAGES: ShopierPackageItem[] = [
-  {
-    id: "starter",
-    title: "Başlangıç Paketi",
-    subtitle: "İlk kişisel stüdyo kitapların için ideal",
-    credits: 10,
-    priceTl: "149 TL",
-    perCredit: "14,90 TL / kredi",
-    highlights: [
-      "10 adet Metin+Ses kitabı veya 5 Az Görselli kitap",
-      "Öbek vurgulu stüdyo seslendirme & Lexa AI",
-      "Krediler süresiz geçerlidir, hiç silinmez",
-    ],
-    popular: false,
-  },
-  {
-    id: "intense",
-    title: "Yoğun Paket",
-    subtitle: "Düzenli okuma ve görselli hikâye tutkusu",
-    credits: 30,
-    priceTl: "349 TL",
-    perCredit: "11,63 TL / kredi",
-    highlights: [
-      "7 Bol Görselli Stüdyo Kitap + ekstra sesli hikâye",
-      "Kayıtlı kelimelerden sınırsız yeni hikâye kurgusu",
-      "Kredi başına %22 daha avantajlı",
-    ],
-    popular: true,
-  },
-  {
-    id: "studio",
-    title: "Stüdyo Paketi",
-    subtitle: "300 saatlik seviye atlama maratonu için",
-    credits: 60,
-    priceTl: "599 TL",
-    perCredit: "9,98 TL / kredi",
-    highlights: [
-      "15 Bol Görselli Stüdyo Kitap veya 60 Metin+Ses kitabı",
-      "Sınırsız abonelik baskısı yok — kullandıkça düşer",
-      "En ekonomik birim fiyat (%33 tasarruf)",
-    ],
-    popular: false,
-  },
-];
+function getCreditReasonLabelTr(reason: string): string {
+  switch (reason) {
+    case "admin_grant":
+      return "Admin Hediyesi";
+    case "shopier_purchase":
+      return "Shopier Satın Alım";
+    case "book_generation":
+      return "Kitap Üretimi";
+    case "lexa_ai_pack":
+      return "Lexa AI Paketi";
+    case "refund":
+      return "Kredi İadesi";
+    case "admin_adjustment":
+      return "Admin Düzeltmesi";
+    default:
+      return reason;
+  }
+}
+
+function formatMovementDateTr(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat("tr-TR", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
 
 // Son 14 Günlük Çalışma Geçmişi (Flowline Calendar esintisi)
 const RECENT_STUDY_HISTORY = [
@@ -1226,6 +1286,8 @@ export function Screen13ProfileAndAdmin() {
     credits,
     demoCredits,
     addDemoCredits,
+    syncCreditBalance,
+    showToast,
     darkMode,
     setDarkMode,
     accentTheme,
@@ -1245,20 +1307,28 @@ export function Screen13ProfileAndAdmin() {
     grammarTopics,
     grammarRules,
     updateGrammarVideoUrl,
-    showGrammarVideos,
-    setShowGrammarVideos,
+    grammarVideosEnabled,
+    setGlobalGrammarVideosVisibility,
     addAdminShowcaseBook,
     setActiveScreen,
   } = useLingo();
 
   const [subTab, setSubTab] = useState<"profile" | "admin">("profile");
+
+  useEffect(() => {
+    if (!isAdmin && subTab !== "profile") {
+      setSubTab("profile");
+    }
+  }, [isAdmin, subTab]);
+
+  const effectiveSubTab = isAdmin ? subTab : "profile";
   const historyList = studyHistory14Days.length > 0 ? studyHistory14Days : RECENT_STUDY_HISTORY;
   const [selectedHistoryIdx, setSelectedHistoryIdx] = useState<number>(
     historyList.length - 1
   );
   const [selectedMuscleIdx, setSelectedMuscleIdx] = useState<number>(0);
 
-  // Shopier 0 TL Demo Yıldızlı Onay Dalgası Durumu (Canlı credit_balance'ı asla değiştirmez!)
+  // Shopier Gerçek Ödeme Bildirimi + 0 TL Demo Yıldızlı Onay Dalgası Durumu
   const [pkgPurchaseState, setPkgPurchaseState] = useState<
     Record<string, "idle" | "processing" | "success">
   >({});
@@ -1267,6 +1337,129 @@ export function Screen13ProfileAndAdmin() {
     pkgTitle: string;
     amount: number;
   } | null>(null);
+  const [shopierCheckoutNotice, setShopierCheckoutNotice] = useState<{
+    tone: "info" | "success";
+    title: string;
+    message: string;
+  } | null>(null);
+
+  // Admin: Öğrenciye Kredi Yükle (Shopier / Hediye) + Son 10 Hareket
+  const [adminCreditEmail, setAdminCreditEmail] = useState<string>("");
+  const [adminCreditPreset, setAdminCreditPreset] = useState<
+    ShopierPackageCode | "custom"
+  >("pack_30");
+  const [adminCustomCredits, setAdminCustomCredits] = useState<number>(20);
+  const [adminShopierOrderNo, setAdminShopierOrderNo] = useState<string>("");
+  const [adminCreditSubmitting, setAdminCreditSubmitting] =
+    useState<boolean>(false);
+  const [adminMovements, setAdminMovements] = useState<AdminCreditMovement[]>([]);
+  const [adminMovementsLoading, setAdminMovementsLoading] =
+    useState<boolean>(false);
+
+  const loadAdminCreditMovements = async () => {
+    if (!isAdmin) return;
+    setAdminMovementsLoading(true);
+    try {
+      const res = await fetch("/api/admin/credits", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        adminBalance?: number;
+        movements?: AdminCreditMovement[];
+      };
+      if (data.ok && Array.isArray(data.movements)) {
+        setAdminMovements(data.movements);
+      }
+      if (typeof data.adminBalance === "number") {
+        syncCreditBalance(data.adminBalance);
+      }
+    } catch {
+      // Ağ hatası sessizce geçilir
+    } finally {
+      setAdminMovementsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (subTab === "admin" && isAdmin) {
+      void loadAdminCreditMovements();
+      if (!adminCreditEmail && authEmail) {
+        setAdminCreditEmail(authEmail);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subTab, isAdmin, authEmail]);
+
+  const handleAdminGrantCredits = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin || adminCreditSubmitting) return;
+
+    const cleanEmail = adminCreditEmail.trim();
+    if (!cleanEmail) {
+      setAdminSavedNotice({
+        message: "Lütfen kredi yüklenecek öğrencinin e-posta adresini girin.",
+        tone: "error",
+      });
+      return;
+    }
+
+    const selectedPkg =
+      adminCreditPreset === "custom"
+        ? null
+        : SHOPIER_PACKAGES.find((p) => p.code === adminCreditPreset) || null;
+    const creditsAmount = selectedPkg
+      ? selectedPkg.credits
+      : Math.max(1, Math.round(Number(adminCustomCredits) || 0));
+
+    setAdminCreditSubmitting(true);
+    setAdminSavedNotice(null);
+
+    try {
+      const res = await fetch("/api/admin/credits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: cleanEmail,
+          packageCode: selectedPkg?.code,
+          creditsAmount,
+          shopierOrderId: adminShopierOrderNo.trim() || undefined,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        creditsAdded?: number;
+        newBalance?: number;
+        isSelf?: boolean;
+        shopierOrderId?: string;
+        targetUser?: { email: string; displayName: string };
+      };
+
+      if (!res.ok || !data.ok) {
+        const errMsg = data.error || "Kredi yükleme işlemi tamamlanamadı.";
+        setAdminSavedNotice({ message: errMsg, tone: "error" });
+        showToast(errMsg, "warning");
+        return;
+      }
+
+      if (data.isSelf && typeof data.newBalance === "number") {
+        syncCreditBalance(data.newBalance);
+      }
+
+      const okMsg = `${data.targetUser?.email || cleanEmail} hesabına +${data.creditsAdded} kredi yüklendi! Güncel bakiye: ${data.newBalance} Kredi.`;
+      setAdminSavedNotice({ message: okMsg, tone: "success" });
+      showToast(okMsg, "success");
+      setAdminShopierOrderNo("");
+      await loadAdminCreditMovements();
+    } catch {
+      setAdminSavedNotice({
+        message: "Sunucuya bağlanılamadı. Lütfen tekrar deneyin.",
+        tone: "error",
+      });
+    } finally {
+      setAdminCreditSubmitting(false);
+    }
+  };
 
   // Basit Yönetici (Admin) Paneli Form State'leri
   const [adminBookTitle, setAdminBookTitle] = useState("The Secret of Bosphorus Lighthouse");
@@ -1355,7 +1548,7 @@ export function Screen13ProfileAndAdmin() {
         short: "Dinleme",
         score: listeningScore,
         detail: `${levelListeningHours.toFixed(1)} / 300 saat seviye dinleme hedefi`,
-        tip: "Sadece Sesli Kitap modu (Ekran 8) yürürken dinleme kasını büyütür.",
+        tip: "Sadece Sesli Kitap modu yürürken dinleme kasını büyütür.",
       },
     ];
   }, [
@@ -1385,19 +1578,49 @@ export function Screen13ProfileAndAdmin() {
     return "C2 Usta";
   }, [userLevel]);
 
+  // Gerçek Shopier Ödeme Sayfası Akışı
+  const handleRealShopierCheckout = (pkg: ShopierPackage) => {
+    if (isValidShopierCheckoutUrl(pkg.shopierUrl)) {
+      window.open(pkg.shopierUrl, "_blank", "noopener,noreferrer");
+      const emailHint = authEmail
+        ? ` (${authEmail})`
+        : "";
+      const reminder = `Shopier ödemesinde Lingozera'ya kayıtlı e-posta adresinizi${emailHint} kullanın. Ödeme onaylandığında kredileriniz hesabınıza otomatik tanımlanır.`;
+      setShopierCheckoutNotice({
+        tone: "success",
+        title: `${pkg.title} (${pkg.priceTl}) — Shopier Güvenli Ödeme Açıldı`,
+        message: reminder,
+      });
+      showToast(
+        `Shopier ödemesinde Lingozera'ya kayıtlı e-posta adresinizi${emailHint} kullanın.`,
+        "info"
+      );
+      return;
+    }
+
+    const soonMsg =
+      "Shopier ödeme linki yakında aktif edilecek. Hazır olduğunda bu butondan güvenli TL ödemesine geçebilirsiniz.";
+    setShopierCheckoutNotice({
+      tone: "info",
+      title: `${pkg.title} — Shopier Linki Hazırlanıyor`,
+      message: soonMsg,
+    });
+    showToast("Shopier ödeme linki yakında aktif edilecek.", "info");
+  };
+
   // Shopier 0 TL Demo Yıldızlı Zümrüt Onay Dalgası Akışı (Canlı credit_balance'a asla dokunmaz)
-  const handleBuyShopier = (pkg: ShopierPackageItem) => {
-    if (pkgPurchaseState[pkg.id] === "processing") return;
-    setPkgPurchaseState((prev) => ({ ...prev, [pkg.id]: "processing" }));
+  const handleDemoShopierPreview = (pkg: ShopierPackage) => {
+    if (pkgPurchaseState[pkg.code] === "processing") return;
+    setPkgPurchaseState((prev) => ({ ...prev, [pkg.code]: "processing" }));
 
     window.setTimeout(() => {
       addDemoCredits(pkg.credits);
       setCreditPulseKey((k) => k + 1);
-      setPkgPurchaseState((prev) => ({ ...prev, [pkg.id]: "success" }));
+      setPkgPurchaseState((prev) => ({ ...prev, [pkg.code]: "success" }));
       setFloatingCreditToast({ pkgTitle: pkg.title, amount: pkg.credits });
 
       window.setTimeout(() => {
-        setPkgPurchaseState((prev) => ({ ...prev, [pkg.id]: "idle" }));
+        setPkgPurchaseState((prev) => ({ ...prev, [pkg.code]: "idle" }));
       }, 3100);
 
       window.setTimeout(() => {
@@ -1440,49 +1663,55 @@ export function Screen13ProfileAndAdmin() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="font-serif font-bold text-2xl sm:text-3xl text-[#13221B] dark:text-white">
-              Profil, Shopier Kredi, Tema & Yönetici Paneli
+              {isAdmin
+                ? "Profil, Shopier Kredi, Tema & Yönetici Paneli"
+                : "Profil, Shopier Kredi & Tema"}
             </h1>
             <p className="text-xs sm:text-sm text-[#4A5550] dark:text-[#B4D0C2] mt-0.5">
-              6 dil kasınızı takip edin, süresiz TL kredi yükleyin, temayı kişiselleştirin veya vitrini yönetin.
+              {isAdmin
+                ? "6 dil kasınızı takip edin, süresiz TL kredi yükleyin, temayı kişiselleştirin veya vitrini yönetin."
+                : "6 dil kasınızı takip edin, süresiz TL kredi yükleyin ve okuma temanızı kişiselleştirin."}
             </p>
           </div>
 
-          {/* Kayar Cam Sekme Barı (Profil ↔ Admin) */}
-          <div className="p-1.5 rounded-2xl bg-[#EAE3D4]/85 dark:bg-[#052115]/88 border border-gold/30 inline-flex items-center gap-1 self-start md:self-auto">
-            {[
-              { id: "profile", label: "Profil, Kredi & Tema", icon: Award },
-              { id: "admin", label: "Yönetici (Admin)", icon: Shield },
-            ].map((item) => {
-              const Icon = item.icon;
-              const active = subTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setSubTab(item.id as "profile" | "admin")}
-                  className={`relative z-10 min-h-[42px] px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 transition-colors cursor-pointer ${
-                    active
-                      ? "text-white dark:text-[#072A1B]"
-                      : "text-[#4A5550] dark:text-[#B4D0C2] hover:text-[#13221B] dark:hover:text-white"
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="profileAdminSlidingPill"
-                      transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 -z-10 rounded-xl bg-gradient-to-r from-[#0B4F32] via-[#0F6943] to-[#0B4F32] dark:from-[#E2C15A] dark:via-[#F5D97B] dark:to-[#E2C15A] border border-gold/60 shadow-[0_8px_20px_-6px_rgba(11,79,50,0.5)]"
-                    />
-                  )}
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          {/* Kayar Cam Sekme Barı (Yalnızca doğrulanmış Admin hesabında DOM'da render edilir) */}
+          {isAdmin && (
+            <div className="p-1.5 rounded-2xl bg-[#EAE3D4]/85 dark:bg-[#052115]/88 border border-gold/30 inline-flex items-center gap-1 self-start md:self-auto">
+              {[
+                { id: "profile", label: "Profil, Kredi & Tema", icon: Award },
+                { id: "admin", label: "Yönetici (Admin)", icon: Shield },
+              ].map((item) => {
+                const Icon = item.icon;
+                const active = effectiveSubTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setSubTab(item.id as "profile" | "admin")}
+                    className={`relative z-10 min-h-[42px] px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                      active
+                        ? "text-white dark:text-[#072A1B]"
+                        : "text-[#4A5550] dark:text-[#B4D0C2] hover:text-[#13221B] dark:hover:text-white"
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="profileAdminSlidingPill"
+                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 -z-10 rounded-xl bg-gradient-to-r from-[#0B4F32] via-[#0F6943] to-[#0B4F32] dark:from-[#E2C15A] dark:via-[#F5D97B] dark:to-[#E2C15A] border border-gold/60 shadow-[0_8px_20px_-6px_rgba(11,79,50,0.5)]"
+                      />
+                    )}
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 
-      {subTab === "profile" ? (
+      {effectiveSubTab === "profile" ? (
         <>
           {/* =================================================================
               BÖLÜM 1: DİYAGONAL CAM AVATAR ROZETİ + 6 DİL KASI YETKİNLİK RADARI
@@ -2016,7 +2245,7 @@ export function Screen13ProfileAndAdmin() {
                   </div>
                 </div>
 
-                {demoCredits > 0 && (
+                {isAdmin && demoCredits > 0 && (
                   <motion.div
                     key={`demo-${creditPulseKey}`}
                     initial={{ scale: 1.08 }}
@@ -2024,7 +2253,7 @@ export function Screen13ProfileAndAdmin() {
                     className="liquid-pill px-3.5 py-2.5 rounded-2xl border-emerald-500/40 text-left"
                   >
                     <p className="text-[9px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                      0 TL Demo Simülasyonu
+                      Admin 0 TL Önizleme
                     </p>
                     <p className="text-xs font-black text-[#13221B] dark:text-white tabular-nums">
                       +{demoCredits} Demo Kredi (Gerçek bakiyeyi etkilemez)
@@ -2058,9 +2287,10 @@ export function Screen13ProfileAndAdmin() {
             {/* 3 Havada Asılı 3B Kristal Cam Kredi Paket Kartı */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-1">
               {SHOPIER_PACKAGES.map((pkg) => {
-                const status = pkgPurchaseState[pkg.id] || "idle";
+                const status = pkgPurchaseState[pkg.code] || "idle";
                 const isProcessing = status === "processing";
                 const isSuccess = status === "success";
+                const hasLiveLink = isValidShopierCheckoutUrl(pkg.shopierUrl);
 
                 const cardInnerContent = (
                   <div
@@ -2117,7 +2347,7 @@ export function Screen13ProfileAndAdmin() {
                         {isSuccess ? (
                           <span className="px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-black inline-flex items-center gap-1 shadow-md">
                             <Check className="w-3 h-3" />
-                            +{pkg.credits} EKLENDİ
+                            ÖNİZLEME +{pkg.credits}
                           </span>
                         ) : pkg.popular ? (
                           <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#0B4F32] to-[#10B981] dark:from-[#E2C15A] dark:to-[#FEF08A] text-[#FEF08A] dark:text-[#072A1B] text-[10px] font-black shadow-sm">
@@ -2158,55 +2388,100 @@ export function Screen13ProfileAndAdmin() {
                       </ul>
                     </div>
 
-                    {/* Aksiyon Butonu: Normal → İşleniyor... → Krediler Yüklendi ✓ */}
-                    <div className="relative z-10">
+                    {/* Ana Aksiyon: Gerçek Shopier Ödeme + Küçük 0 TL Önizleme */}
+                    <div className="relative z-10 space-y-2">
                       <button
                         type="button"
-                        disabled={isProcessing}
-                        onClick={() => handleBuyShopier(pkg)}
+                        onClick={() => handleRealShopierCheckout(pkg)}
                         className={`w-full min-h-[46px] py-2.5 px-4 rounded-2xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                          isSuccess
-                            ? "bg-gradient-to-r from-[#059669] via-[#10B981] to-[#34D399] text-white shadow-[0_0_24px_rgba(16,185,129,0.55)]"
-                            : isProcessing
-                            ? "bg-[#0B4F32]/85 dark:bg-gold/30 text-white dark:text-[#FEF08A] cursor-wait"
-                            : pkg.popular
+                          pkg.popular
                             ? "bg-gradient-to-r from-[#0B4F32] via-[#108757] to-[#0B4F32] dark:from-[#E2C15A] dark:via-[#FEF08A] dark:to-[#E2C15A] text-white dark:text-[#072A1B] border border-gold/65 shadow-[0_12px_26px_-8px_rgba(11,79,50,0.55)] hover:brightness-110"
                             : "liquid-pill text-[#0B4F32] dark:text-gold-bright hover:border-gold hover:scale-[1.01]"
                         }`}
                       >
-                        {isProcessing ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>İşleniyor...</span>
-                          </>
-                        ) : isSuccess ? (
-                          <>
-                            <CheckCircle2 className="w-4 h-4" />
-                            <span>Krediler Yüklendi ✓</span>
-                          </>
+                        {hasLiveLink ? (
+                          <ExternalLink className="w-4 h-4" />
                         ) : (
-                          <>
-                            <Sparkles className="w-4 h-4" />
-                            <span>Shopier ile Yükle ({pkg.priceTl} • 0 TL Demo)</span>
-                          </>
+                          <Coins className="w-4 h-4" />
                         )}
+                        <span>Shopier ile Satın Al ({pkg.priceTl})</span>
                       </button>
+
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          disabled={isProcessing}
+                          onClick={() => handleDemoShopierPreview(pkg)}
+                          className="w-full py-1.5 px-3 rounded-xl text-[11px] font-bold text-[#4A5550] dark:text-[#B4D0C2] hover:text-[#0B4F32] dark:hover:text-[#FEF08A] hover:bg-black/5 dark:hover:bg-white/5 inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+                        >
+                          {isProcessing ? (
+                            <>
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              <span>Önizleme oynatılıyor...</span>
+                            </>
+                          ) : isSuccess ? (
+                            <>
+                              <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                              <span>Önizleme Tamamlandı (0 TL Demo)</span>
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="w-3 h-3 text-[#C89B2B] dark:text-gold-bright" />
+                              <span>Admin Önizleme Animasyonu (0 TL • Bakiyeyi Değiştirmez)</span>
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
 
                 // "En Çok Tercih Edilen" kartın kenarında kesintisiz zümrüt-altın lazer ışığı (Traveling Light)
                 return pkg.popular ? (
-                  <div key={pkg.id} className="traveling-light-frame">
+                  <div key={pkg.code} className="traveling-light-frame">
                     {cardInnerContent}
                   </div>
                 ) : (
-                  <div key={pkg.id} className="h-full">
+                  <div key={pkg.code} className="h-full">
                     {cardInnerContent}
                   </div>
                 );
               })}
             </div>
+
+            {/* Gerçek Shopier Bilgilendirme / E-posta Hatırlatma Kartı */}
+            <AnimatePresence>
+              {shopierCheckoutNotice && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.98 }}
+                  className={`rounded-2xl border px-4 py-3.5 text-xs flex items-start justify-between gap-3 shadow-lg ${
+                    shopierCheckoutNotice.tone === "success"
+                      ? "bg-gradient-to-r from-[#0B4F32]/14 via-emerald-500/12 to-amber-400/12 dark:from-emerald-950/85 dark:via-[#0B3A26]/85 dark:to-amber-950/45 border-emerald-500/45 text-[#13221B] dark:text-white"
+                      : "bg-amber-500/12 dark:bg-amber-500/16 border-amber-400/50 text-[#13221B] dark:text-[#FEF08A]"
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-300 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <p className="font-extrabold">{shopierCheckoutNotice.title}</p>
+                      <p className="text-[11px] opacity-90 leading-relaxed">
+                        {shopierCheckoutNotice.message}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShopierCheckoutNotice(null)}
+                    aria-label="Bildirimi kapat"
+                    className="p-1 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 shrink-0 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Yüzer Kredi Onay Durum Kapsülü (Разработка приложений.mp4) */}
             <AnimatePresence>
@@ -2363,7 +2638,7 @@ export function Screen13ProfileAndAdmin() {
                       Kitap Okuma Yazı Tipi (Font)
                     </h3>
                     <p className="text-xs text-[#4A5550] dark:text-[#B4D0C2]">
-                      Seçiminiz Ekran 7 Okuyucuya anında uygulanır
+                      Seçiminiz Kitap Okuyucu&apos;ya anında uygulanır
                     </p>
                   </div>
                 </div>
@@ -2438,9 +2713,9 @@ export function Screen13ProfileAndAdmin() {
             </section>
           </div>
         </>
-      ) : (
+      ) : isAdmin ? (
         /* ===================================================================
-           BASİT YÖNETİCİ (ADMİN) PANELİ (app_metadata.role === 'admin' KİLİDİ)
+           BASİT YÖNETİCİ (ADMİN) PANELİ (YALNIZCA app_metadata.role === 'admin')
            =================================================================== */
         <div className="space-y-5">
           {/* Yetki Durumu Bilgilendirme Şeridi */}
@@ -2511,6 +2786,254 @@ export function Screen13ProfileAndAdmin() {
             )}
           </AnimatePresence>
 
+          {/* 0. ÖĞRENCİYE KREDİ YÜKLE (SHOPIER / HEDİYE) + SON 10 KREDİ HAREKETİ */}
+          <section className="liquid-glass-elevated edge-flare-glass rounded-3xl p-5 sm:p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="crystal-badge w-11 h-11 rounded-2xl bg-gradient-to-br from-[#0B4F32] via-[#108757] to-[#C89B2B] text-[#FEF08A] flex items-center justify-center shrink-0">
+                  <Coins className="w-5 h-5" />
+                </span>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-black text-[#0B4F32] dark:text-emerald-300">
+                      Atomik Veritabanı İşlemi
+                    </span>
+                    <span className="text-[11px] font-bold text-[#9A6B10] dark:text-gold-bright">
+                      Shopier Sipariş & Hediye Kredi Merkezi
+                    </span>
+                  </div>
+                  <h2 className="font-serif font-bold text-lg sm:text-xl text-[#13221B] dark:text-white">
+                    Öğrenciye Kredi Yükle (Shopier / Hediye)
+                  </h2>
+                </div>
+              </div>
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => void loadAdminCreditMovements()}
+                  disabled={adminMovementsLoading}
+                  className="liquid-pill min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-[#0B4F32] dark:text-gold-bright inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${
+                      adminMovementsLoading ? "animate-spin" : ""
+                    }`}
+                  />
+                  <span>Hareketleri Yenile</span>
+                </button>
+              )}
+            </div>
+
+            <form
+              onSubmit={handleAdminGrantCredits}
+              className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end"
+            >
+              {/* E-posta */}
+              <div className="lg:col-span-4 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-extrabold text-[#13221B] dark:text-white">
+                    Öğrenci E-posta Adresi
+                  </label>
+                  {authEmail && (
+                    <button
+                      type="button"
+                      onClick={() => setAdminCreditEmail(authEmail)}
+                      className="text-[10px] font-extrabold text-[#0B4F32] dark:text-gold-bright hover:underline cursor-pointer"
+                    >
+                      Kendi Hesabım
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="email"
+                  required
+                  disabled={!isAdmin || adminCreditSubmitting}
+                  value={adminCreditEmail}
+                  onChange={(e) => setAdminCreditEmail(e.target.value)}
+                  placeholder="ogrenci@eposta.com"
+                  className="liquid-input w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs sm:text-sm text-[#13221B] dark:text-white disabled:opacity-60"
+                />
+              </div>
+
+              {/* Paket / Kredi Seçimi */}
+              <div className="lg:col-span-5 space-y-1.5">
+                <label className="block text-xs font-extrabold text-[#13221B] dark:text-white">
+                  Paket veya Kredi Miktarı
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: "pack_10", label: "10 Kredi" },
+                      { id: "pack_30", label: "30 Kredi" },
+                      { id: "pack_60", label: "60 Kredi" },
+                      { id: "custom", label: "Özel Tutar" },
+                    ] as const
+                  ).map((opt) => {
+                    const active = adminCreditPreset === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={!isAdmin || adminCreditSubmitting}
+                        onClick={() => setAdminCreditPreset(opt.id)}
+                        className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer disabled:opacity-60 ${
+                          active
+                            ? "vocab-target-capsule"
+                            : "liquid-pill text-[#4A5550] dark:text-[#B4D0C2]"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+
+                  {adminCreditPreset === "custom" && (
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000}
+                      disabled={!isAdmin || adminCreditSubmitting}
+                      value={adminCustomCredits}
+                      onChange={(e) =>
+                        setAdminCustomCredits(Math.max(1, Number(e.target.value) || 1))
+                      }
+                      className="liquid-input w-24 min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-extrabold text-[#13221B] dark:text-white tabular-nums"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* İsteğe Bağlı Shopier Sipariş No */}
+              <div className="lg:col-span-3 space-y-1.5">
+                <label className="block text-xs font-extrabold text-[#13221B] dark:text-white">
+                  Shopier Sipariş No (İsteğe Bağlı)
+                </label>
+                <input
+                  type="text"
+                  disabled={!isAdmin || adminCreditSubmitting}
+                  value={adminShopierOrderNo}
+                  onChange={(e) => setAdminShopierOrderNo(e.target.value)}
+                  placeholder="Boş veya 'Hediye' → Admin Hediyesi"
+                  className="liquid-input w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs sm:text-sm text-[#13221B] dark:text-white disabled:opacity-60"
+                />
+              </div>
+
+              {/* Yükle Butonu */}
+              <div className="lg:col-span-12 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                <p className="text-[11px] text-[#4A5550] dark:text-[#B4D0C2]">
+                  Gerçek sipariş no girilirse <strong>Shopier Satın Alım</strong>, boş bırakılır veya{" "}
+                  <strong>&ldquo;Hediye&rdquo;</strong> yazılırsa <strong>Admin Hediyesi</strong> olarak kaydedilir ve bakiye anında güncellenir.
+                </p>
+
+                <button
+                  type="submit"
+                  disabled={!isAdmin || adminCreditSubmitting}
+                  className={
+                    isAdmin
+                      ? "glow-cta-capsule cursor-pointer shrink-0 disabled:opacity-60"
+                      : "min-h-[44px] py-2.5 px-5 rounded-2xl bg-stone-200/80 dark:bg-white/10 border border-stone-300 dark:border-white/15 text-stone-500 dark:text-[#9AB5A6] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-not-allowed shrink-0"
+                  }
+                >
+                  {isAdmin ? (
+                    <span className="glow-cta-inner min-h-[44px] py-2.5 px-6 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2">
+                      {adminCreditSubmitting ? (
+                        <Loader2 className="w-4 h-4 animate-spin text-[#FEF08A]" />
+                      ) : (
+                        <Send className="w-4 h-4 text-[#FEF08A]" />
+                      )}
+                      <span>Tek Tıkla Kredi Yükle</span>
+                    </span>
+                  ) : (
+                    <>
+                      <Lock className="w-4 h-4" />
+                      <span>Yalnızca Yönetici (Admin) Yetkisiyle Aktif</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+
+            {/* Son 10 Kredi & Sipariş Hareketi */}
+            <div className="pt-4 border-t border-[#C89B2B]/20 dark:border-gold/18 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-2 text-xs font-extrabold text-[#13221B] dark:text-white">
+                  <Receipt className="w-4 h-4 text-[#0B4F32] dark:text-gold-bright" />
+                  <span>Son 10 Kredi & Sipariş Hareketi</span>
+                </div>
+                <span className="text-[11px] font-bold text-[#4A5550] dark:text-[#B4D0C2]">
+                  {isAdmin
+                    ? `${adminMovements.length} kayıt gösteriliyor`
+                    : "Admin oturumunda canlı listelenir"}
+                </span>
+              </div>
+
+              {!isAdmin ? (
+                <div className="rounded-2xl liquid-glass p-4 text-xs text-[#4A5550] dark:text-[#B4D0C2]">
+                  Son kredi ve Shopier sipariş hareketleri güvenlik gereği yalnızca yönetici oturumunda görüntülenir.
+                </div>
+              ) : adminMovementsLoading && adminMovements.length === 0 ? (
+                <div className="rounded-2xl liquid-glass p-4 text-xs font-bold text-[#4A5550] dark:text-[#B4D0C2] inline-flex items-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#0B4F32] dark:text-gold-bright" />
+                  <span>Kredi hareketleri yükleniyor...</span>
+                </div>
+              ) : adminMovements.length === 0 ? (
+                <div className="rounded-2xl liquid-glass p-4 text-xs text-[#4A5550] dark:text-[#B4D0C2]">
+                  Henüz kayıtlı kredi hareketi bulunmuyor.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {adminMovements.map((mv) => {
+                    const isPositive = mv.delta > 0;
+                    return (
+                      <div
+                        key={mv.id}
+                        className="rounded-2xl liquid-glass px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0 flex items-center gap-2.5">
+                          <span
+                            className={`px-2.5 py-1 rounded-xl text-xs font-black tabular-nums shrink-0 ${
+                              isPositive
+                                ? "bg-emerald-500/15 border border-emerald-500/35 text-emerald-800 dark:text-emerald-300"
+                                : "bg-rose-500/14 border border-rose-500/35 text-rose-800 dark:text-rose-300"
+                            }`}
+                          >
+                            {isPositive ? `+${mv.delta}` : mv.delta} Kredi
+                          </span>
+                          <div className="min-w-0">
+                            <p className="font-extrabold text-[#13221B] dark:text-white truncate">
+                              {mv.displayName}{" "}
+                              <span className="font-semibold text-[#4A5550] dark:text-[#B4D0C2]">
+                                ({mv.email})
+                              </span>
+                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-[#4A5550] dark:text-[#B4D0C2]">
+                              <span className="text-[#9A6B10] dark:text-gold-bright">
+                                {getCreditReasonLabelTr(mv.reason)}
+                              </span>
+                              {mv.shopierOrderId && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-black/5 dark:bg-white/10 font-mono text-[10px]">
+                                  #{mv.shopierOrderId}
+                                </span>
+                              )}
+                              {mv.priceTry !== null && mv.priceTry > 0 && (
+                                <span>• {mv.priceTry} TL</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <span className="text-[11px] font-bold text-[#4A5550] dark:text-[#B4D0C2] tabular-nums shrink-0 self-end sm:self-center">
+                          {formatMovementDateTr(mv.createdAt)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+
           {/* 1. GENEL GRAMER YOUTUBE VİDEOLARI GÖSTER / GİZLE (EKRAN 11 SENKRON) */}
           <section className="liquid-glass-elevated edge-flare-glass rounded-3xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5">
@@ -2520,17 +3043,17 @@ export function Screen13ProfileAndAdmin() {
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-black text-[#0B4F32] dark:text-emerald-300">
-                    Ekran 11 ile Anlık Senkronize
+                    Canlı Veritabanı • Gramer Akademisi ile Senkronize
                   </span>
                   <span className="text-[11px] font-bold text-[#9A6B10] dark:text-gold-bright">
-                    Durum: {showGrammarVideos ? "Videolar Açık" : "Videolar Gizli (Ferah Mod)"}
+                    Durum: {grammarVideosEnabled ? "Ziyaretçilere Açık" : "Ziyaretçilere Gizli (Ferah Mod)"}
                   </span>
                 </div>
                 <h2 className="font-serif font-bold text-lg sm:text-xl text-[#13221B] dark:text-white">
                   Gramer YouTube Videolarını Genel Olarak Göster / Gizle
                 </h2>
                 <p className="text-xs text-[#4A5550] dark:text-[#B4D0C2]">
-                  Bu anahtar değiştiğinde Gramer Akademisi (Ekran 11) üzerindeki tüm ders videolarının varsayılan görünümü anında güncellenir.
+                  Bu anahtar Supabase <code>grammar_topics</code> tablosunu günceller; kapatıldığında tüm ziyaretçi ve üyelerde YouTube videoları gizlenir.
                 </p>
               </div>
             </div>
@@ -2541,20 +3064,32 @@ export function Screen13ProfileAndAdmin() {
                 onClick={() => setActiveScreen(11)}
                 className="liquid-pill min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-extrabold text-[#0B4F32] dark:text-gold-bright inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <span>Ekran 11&apos;de Kontrol Et</span>
+                <span>Gramer Akademisi&apos;nde Gör</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
               <GlassLiquidSwitch
-                checked={showGrammarVideos}
-                onChange={() => {
-                  const next = !showGrammarVideos;
-                  setShowGrammarVideos(next);
-                  setAdminSavedNotice({
-                    message: next
-                      ? "Gramer YouTube videoları genel olarak AÇILDI (Ekran 11 ile senkronize)."
-                      : "Gramer YouTube videoları genel olarak GİZLENDİ — ders notları ferah modda (Ekran 11 ile senkronize).",
-                    targetScreen: 11,
-                  });
+                checked={grammarVideosEnabled}
+                disabled={!isAdmin || adminBusy}
+                onChange={async () => {
+                  if (!isAdmin || adminBusy) return;
+                  const next = !grammarVideosEnabled;
+                  setAdminBusy(true);
+                  const res = await setGlobalGrammarVideosVisibility(next);
+                  setAdminBusy(false);
+                  if (res.ok) {
+                    setAdminSavedNotice({
+                      message: next
+                        ? "Gramer YouTube videoları tüm ziyaretçiler için AÇILDI (veritabanına kaydedildi)."
+                        : "Gramer YouTube videoları tüm ziyaretçiler için GİZLENDİ (veritabanına kaydedildi).",
+                      tone: "success",
+                      targetScreen: 11,
+                    });
+                  } else {
+                    setAdminSavedNotice({
+                      message: res.errorTr || "Genel video ayarı güncellenemedi.",
+                      tone: "error",
+                    });
+                  }
                 }}
                 variant="gold"
                 ariaLabel="Gramer YouTube videolarını genel olarak göster veya gizle"
@@ -2784,7 +3319,7 @@ export function Screen13ProfileAndAdmin() {
             </section>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -39,7 +39,7 @@ const DESKTOP_NAV: {
   { id: 10, label: "Kelime & Phrasal", icon: BookMarked },
   { id: 11, label: "Gramer Akademisi", icon: GraduationCap },
   { id: 12, label: "Kütüphane & Yükle", icon: Library },
-  { id: 13, label: "Profil, Kredi & Admin", icon: UserCheck },
+  { id: 13, label: "Profil, Kredi & Tema", icon: UserCheck },
 ];
 
 const MOBILE_TABS: {
@@ -68,6 +68,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     credits,
     activeBook,
     isGuest,
+    isAdmin,
     authEmail,
     signOut,
     toastNotice,
@@ -129,6 +130,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <nav className="space-y-1.5">
             {DESKTOP_NAV.map((item) => {
               const Icon = item.icon;
+              const displayLabel =
+                item.id === 13 && isAdmin ? "Profil, Kredi & Admin" : item.label;
               const isActive =
                 item.id === activeScreen ||
                 (item.id === 3 && isStudioGroup);
@@ -137,7 +140,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <button
                   key={item.id}
                   onClick={() => setActiveScreen(item.id)}
-                  title={sidebarCollapsed ? item.label : undefined}
+                  title={sidebarCollapsed ? displayLabel : undefined}
                   className={`relative w-full flex items-center ${
                     sidebarCollapsed ? "justify-center px-2 py-3" : "gap-3 px-3.5 py-2.5"
                   } rounded-2xl text-sm font-medium transition-colors duration-200 ${
@@ -163,7 +166,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     }`}
                   />
                   {!sidebarCollapsed && (
-                    <span className="relative z-10 truncate">{item.label}</span>
+                    <span className="relative z-10 truncate">{displayLabel}</span>
                   )}
                 </button>
               );
@@ -259,9 +262,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
 
             <div className="hidden md:flex items-center gap-2.5 min-w-0">
-              <span className="crystal-badge px-3 py-1 rounded-full bg-emerald-brand/12 dark:bg-emerald-accent/18 border border-emerald-brand/25 dark:border-emerald-400/30 text-emerald-brand dark:text-emerald-200 text-xs font-extrabold shrink-0">
-                Ekran {activeScreen} / 13
-              </span>
+              {isAdmin && (
+                <span className="crystal-badge px-3 py-1 rounded-full bg-emerald-brand/12 dark:bg-emerald-accent/18 border border-emerald-brand/25 dark:border-emerald-400/30 text-emerald-brand dark:text-emerald-200 text-xs font-extrabold shrink-0">
+                  Ekran {activeScreen} / 13
+                </span>
+              )}
               {activeScreen !== 7 && (
                 <button
                   onClick={() => setActiveScreen(7)}

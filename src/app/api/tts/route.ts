@@ -3,6 +3,7 @@ import { synthesizeWithCache, type TtsSentenceInput } from "@/lib/tts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 interface TtsRequestBody {
   text?: string;
@@ -65,10 +66,12 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Nöral seslendirme şu an yanıt vermiyor.";
+    console.error("[api/tts] Seslendirme hatası:", err);
     return NextResponse.json(
-      { ok: false, error: message },
+      {
+        ok: false,
+        error: "Stüdyo seslendirme servisi şu an geçici olarak yoğun. Lütfen tekrar deneyin.",
+      },
       { status: 503 }
     );
   }

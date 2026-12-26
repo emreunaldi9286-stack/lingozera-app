@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useEffect, useId, useState } from "react";
+import React, { useCallback, useEffect, useId, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Bookmark,
   CheckCircle2,
   ExternalLink,
   Loader2,
+  Lock,
+  Sparkles,
   Volume2,
   X,
 } from "lucide-react";
@@ -70,12 +72,28 @@ function getJewelMorphStyle(label: string) {
 // ORİJİNAL "BREEZE" MÜCEVHER CAM SÖZLÜK & LEXA AI KARTI
 // Referanslar: 1797404616503.png, 1797404616503.jpg, FitMind AI.png, Energy.mp4
 // ============================================================================
+interface LexaLiveAnalysis {
+  contextMeaningTr: string;
+  idiomaticNuanceTr: string;
+  grammarRoleTr: string;
+  examples: { en: string; tr: string }[];
+}
+
 export function BreezeCardView({
   data,
   onClose,
   standaloneShowcase = false,
 }: BreezeCardInnerProps) {
-  const { wordStatuses, setWordStatus, narratorVoice } = useLingo();
+  const {
+    wordStatuses,
+    setWordStatus,
+    narratorVoice,
+    isGuest,
+    credits,
+    isAdmin,
+    userLevel,
+    setActiveScreen,
+  } = useLingo();
   const currentStatus = wordStatuses[data.cleanWord.toLowerCase()] || "unknown";
   const uid = useId().replace(/:/g, "");
   const lightGradId = `breezeTrapezLight-${uid}`;
@@ -83,6 +101,84 @@ export function BreezeCardView({
 
   const [enrichment, setEnrichment] = useState<DictionaryEnrichment | null>(null);
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
+  const [lexaLive, setLexaLive] = useState<LexaLiveAnalysis | null>(null);
+  const [lexaLoading, setLexaLoading] = useState<boolean>(false);
+  const [lexaCached, setLexaCached] = useState<boolean>(false);
+  const [lexaNotice, setLexaNotice] = useState<{
+    locked: boolean;
+    message: string;
+  } | null>(null);
+
+  const contextSentence =
+    data.contextSentenceEn?.trim() || data.examples[0]?.en || data.displayWord;
+
+  const runLiveLexaAnalysis = useCallback(async () => {
+    setLexaLoading(true);
+    setLexaNotice(null);
+    try {
+      const res = await fetch("/api/lexa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          word: data.displayWord,
+          sentence: contextSentence,
+          cefrLevel: userLevel || data.cefr,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        cached?: boolean;
+        locked?: boolean;
+        error?: string;
+        analysis?: LexaLiveAnalysis;
+      };
+
+      if (!res.ok || !json.ok || !json.analysis) {
+        setLexaNotice({
+          locked: Boolean(json.locked || res.status === 401 || res.status === 402),
+          message:
+            json.error ||
+            "Lexa AI şu an bu cümleyi analiz edemedi. Lütfen tekrar deneyin.",
+        });
+        return;
+      }
+
+      setLexaLive(json.analysis);
+      setLexaCached(Boolean(json.cached));
+    } catch {
+      setLexaNotice({
+        locked: false,
+        message: "Lexa AI bağlantısı kurulamadı. Lütfen tekrar deneyin.",
+      });
+    } finally {
+      setLexaLoading(false);
+    }
+  }, [contextSentence, data.cefr, data.displayWord, userLevel]);
+
+  useEffect(() => {
+    setLexaLive(null);
+    setLexaNotice(null);
+    setLexaCached(false);
+    setLexaLoading(false);
+
+    // Vitrin hazır açıklaması olmayan kelimelerde (kredili/admin kullanıcıda) canlı Lexa AI'ı otomatik başlat
+    if (
+      !data.hasCuratedLexa &&
+      Boolean(data.contextSentenceEn) &&
+      !isGuest &&
+      (credits > 0 || isAdmin)
+    ) {
+      void runLiveLexaAnalysis();
+    }
+  }, [
+    data.cleanWord,
+    data.contextSentenceEn,
+    data.hasCuratedLexa,
+    isGuest,
+    credits,
+    isAdmin,
+    runLiveLexaAnalysis,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -376,14 +472,14 @@ export function BreezeCardView({
             LEXA AI BAĞLAMSAL CÜMLE ANALİZİ
             Sol kenar dikey ışıklı (FitMind AI.png) + Mini nefes alan enerji küresi (Energy.mp4)
            =================================================================== */}
-        <div className="relative overflow-hidden rounded-2xl liquid-glass-elevated p-4 pl-5 space-y-2 border-[#C89B2B]/45 dark:border-emerald-400/35">
+        <div className="relative overflow-hidden rounded-2xl liquid-glass-elevated p-4 pl-5 space-y-2.5 border-[#C89B2B]/45 dark:border-emerald-400/35">
           {/* Sol Dikey Zümrüt-Altın Işık Şeridi (FitMind AI.png) */}
           <span
             aria-hidden="true"
             className="absolute left-1.5 top-3 bottom-3 w-1 rounded-full bg-gradient-to-b from-[#34D399] via-[#E2C15A] to-[#10B981] shadow-[0_0_12px_rgba(16,185,129,0.75)]"
           />
 
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               {/* Mini Nefes Alan 3B Enerji Küresi (Energy.mp4) */}
               <span
@@ -395,13 +491,77 @@ export function BreezeCardView({
               </span>
             </div>
             <span className="px-2.5 py-0.5 rounded-full bg-emerald-brand/10 dark:bg-emerald-400/15 border border-emerald-brand/20 dark:border-emerald-400/30 text-[10px] font-bold text-[#0B4F32] dark:text-emerald-200 shrink-0">
-              Cümle İçi Nüans
+              {lexaLive
+                ? lexaCached
+                  ? "Canlı Lexa • Önbellek"
+                  : "Canlı Lexa AI ✓"
+                : data.hasCuratedLexa
+                ? "Hazır Vitrin Analizi"
+                : "Cümle İçi Nüans"}
             </span>
           </div>
 
-          <p className="text-xs sm:text-[13px] text-[#1D3128] dark:text-[#EAF5EF] leading-relaxed font-medium">
-            {data.lexaContextTr}
-          </p>
+          {lexaLoading ? (
+            <div className="flex items-center gap-2.5 py-1.5 text-xs font-semibold text-[#0B4F32] dark:text-emerald-200">
+              <Loader2 className="w-4 h-4 animate-spin text-[#C89B2B] dark:text-[#F6D773] shrink-0" />
+              <span>Lexa AI bu cümledeki bağlam nüansını çözümlüyor...</span>
+            </div>
+          ) : lexaLive ? (
+            <div className="space-y-2">
+              <p className="text-xs sm:text-[13px] text-[#1D3128] dark:text-[#EAF5EF] leading-relaxed font-semibold">
+                {lexaLive.contextMeaningTr}
+              </p>
+              <p className="text-xs text-[#374C42] dark:text-[#CBE3D6] leading-relaxed">
+                {lexaLive.idiomaticNuanceTr}
+              </p>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#0B4F32]/[0.07] dark:bg-white/[0.08] border border-[#C89B2B]/35 text-[11px] font-bold text-[#0B4F32] dark:text-[#F6D773]">
+                <Sparkles className="w-3 h-3 shrink-0" />
+                <span>Gramer Rolü: {lexaLive.grammarRoleTr}</span>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs sm:text-[13px] text-[#1D3128] dark:text-[#EAF5EF] leading-relaxed font-medium">
+              {data.lexaContextTr}
+            </p>
+          )}
+
+          {lexaNotice && (
+            <div className="rounded-xl bg-amber-500/12 dark:bg-amber-400/15 border border-[#C89B2B]/45 px-3 py-2 text-[11.5px] text-amber-950 dark:text-[#FEF08A] space-y-1.5">
+              <div className="flex items-start gap-2">
+                {lexaNotice.locked && (
+                  <Lock className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[#9A6B10] dark:text-[#F6D773]" />
+                )}
+                <p className="leading-snug font-medium">{lexaNotice.message}</p>
+              </div>
+              {lexaNotice.locked && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose?.();
+                    setActiveScreen(isGuest ? 1 : 13);
+                  }}
+                  className="text-[11px] font-extrabold underline text-[#0B4F32] dark:text-[#F6D773] hover:opacity-80 cursor-pointer"
+                >
+                  {isGuest
+                    ? "Giriş Yap / Ücretsiz Hesap Aç →"
+                    : "Shopier Kredi Paketlerini İncele →"}
+                </button>
+              )}
+            </div>
+          )}
+
+          {!lexaLive && !lexaLoading && (
+            <div className="pt-0.5">
+              <button
+                type="button"
+                onClick={() => void runLiveLexaAnalysis()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full liquid-pill border border-[#C89B2B]/50 text-[11px] font-extrabold text-[#0B4F32] dark:text-[#F6D773] hover:border-[#C89B2B] hover:scale-[1.01] transition cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#C89B2B] dark:text-[#F6D773]" />
+                <span>Lexa AI ile Bu Cümleyi Analiz Et</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Örnek Cümleler (EN + TR + Sesli Dinleme) */}
@@ -410,7 +570,10 @@ export function BreezeCardView({
             Örnek Cümleler
           </p>
           <div className="space-y-2">
-            {data.examples.map((ex, i) => (
+            {(lexaLive && lexaLive.examples.length > 0
+              ? lexaLive.examples
+              : data.examples
+            ).map((ex, i) => (
               <div
                 key={i}
                 className="rounded-xl liquid-pill px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-xs"
@@ -482,7 +645,7 @@ export function BreezeCardView({
 
         {standaloneShowcase && (
           <p className="text-[11px] text-center text-[#4A5550] dark:text-[#B4D0C2]">
-            Ekran 7 Okuyucuda herhangi bir kelimeye dokunduğunuzda ses anında durur, arka sayfa buzlu cam gibi bulanıklaşır ve bu kart alttan kayarak açılır; kapattığınızda okuma kaldığı yerden devam eder.
+            Kitap Okuyucu&apos;da herhangi bir kelimeye dokunduğunuzda ses anında durur, arka sayfa buzlu cam gibi bulanıklaşır ve bu kart alttan kayarak açılır; kapattığınızda okuma kaldığı yerden devam eder.
           </p>
         )}
       </div>

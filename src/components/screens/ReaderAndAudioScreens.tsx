@@ -18,6 +18,7 @@ import {
   Gauge,
   Headphones,
   Image as ImageIcon,
+  Info,
   Link2,
   Loader2,
   Mic,
@@ -141,17 +142,50 @@ function MiniLiquidSwitch({
 }
 
 // ============================================================================
-// HİKÂYE SAHNE İLLÜSTRASYONU (0 TL Vektör Sinematik Görsel — Geniş / Küçük / Gizli)
+// HİKÂYE SAHNE İLLÜSTRASYONU (Gerçek AI / Storage Görseli + Boş Kalmama Garantisi)
 // ============================================================================
+function inferImageKind(url?: string | null): "real_ai" | "svg_fallback" | "inline_fallback" {
+  if (!url) return "inline_fallback";
+  const lower = url.toLowerCase();
+  if (
+    lower.startsWith("data:image/svg+xml") ||
+    /\.svg(?:[?#]|$)/i.test(lower)
+  ) {
+    return "svg_fallback";
+  }
+  return "real_ai";
+}
+
 function StoryIllustration({
   theme,
+  imageUrl,
   caption,
+  artStyle,
+  pageNumber,
   compact,
+  adminStatusText,
 }: {
   theme: string;
+  imageUrl?: string | null;
   caption: string;
+  artStyle?: string;
+  pageNumber?: number;
   compact: boolean;
+  adminStatusText?: string | null;
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl]);
+
+  const showLiveImage = Boolean(imageUrl && !imgFailed);
+  const imageKind = inferImageKind(imageUrl);
+  const isGlacierScene =
+    theme === "glacier_beast" ||
+    /(glacier|glacies|ice|frozen|snow|buz|kar|fırtına|storm)/i.test(caption);
+  const isAirshipScene = /(airship|flying|sky|cloud|hava gemisi|gökyüzü|bulut)/i.test(caption);
+
   return (
     <motion.div
       layout
@@ -165,60 +199,117 @@ function StoryIllustration({
         aria-hidden="true"
         className="pointer-events-none absolute top-0 inset-x-8 h-px bg-gradient-to-r from-transparent via-[#FDE68A]/75 to-transparent"
       />
-      <svg
-        viewBox="0 0 600 170"
-        className={`w-full object-cover transition-all duration-300 ${
-          compact ? "h-16 sm:h-20" : "h-32 sm:h-40"
-        }`}
-        fill="none"
-        aria-hidden="true"
-      >
-        <circle cx="490" cy="42" r="24" fill="#FDE68A" fillOpacity="0.88" />
-        <circle cx="490" cy="42" r="42" fill="#FDE68A" fillOpacity="0.18" />
-        <path
-          d="M0 150 L95 68 L185 132 L290 44 L405 128 L505 72 L600 138 V170 H0 Z"
-          fill="#0B4F32"
-          fillOpacity="0.72"
-        />
-        <path
-          d="M0 165 L130 92 L245 148 L360 76 L475 142 L600 96 V170 H0 Z"
-          fill="#052316"
-          fillOpacity="0.86"
-        />
-        {theme === "glacier_beast" ? (
-          <>
+      {showLiveImage ? (
+        <div
+          className={`relative w-full overflow-hidden rounded-xl border border-white/15 bg-[#052316] transition-all duration-300 ${
+            compact ? "h-28 sm:h-32" : "aspect-[16/9] max-h-[340px]"
+          }`}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={imageUrl!}
+            alt={caption}
+            loading="eager"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className="block w-full h-full object-cover"
+          />
+        </div>
+      ) : (
+        <div
+          className={`relative w-full overflow-hidden rounded-xl border border-white/15 bg-gradient-to-br from-[#062218] via-[#0E4A34] to-[#123A4E] transition-all duration-300 ${
+            compact ? "h-24 sm:h-28" : "h-44 sm:h-56"
+          }`}
+        >
+          <svg
+            viewBox="0 0 640 240"
+            preserveAspectRatio="xMidYMid slice"
+            className="w-full h-full block"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle cx="515" cy="54" r="24" fill="#FDE68A" fillOpacity="0.9" />
+            <circle cx="515" cy="54" r="56" fill="#FDE68A" fillOpacity="0.18" />
+            <circle cx="110" cy="42" r="2" fill="#FEF08A" fillOpacity="0.7" />
+            <circle cx="240" cy="30" r="1.8" fill="#FEF08A" fillOpacity="0.6" />
+            <circle cx="385" cy="48" r="2.2" fill="#FEF08A" fillOpacity="0.65" />
+            {isAirshipScene && (
+              <g transform="translate(230, 48)">
+                <ellipse cx="64" cy="22" rx="56" ry="18" fill="#072118" stroke="#FDE68A" strokeWidth="1.5" />
+                <rect x="44" y="44" width="40" height="10" rx="4" fill="#04150E" stroke="#FDE68A" strokeWidth="1.2" />
+                <circle cx="56" cy="49" r="2" fill="#FDE68A" />
+                <circle cx="64" cy="49" r="2" fill="#FDE68A" />
+                <circle cx="72" cy="49" r="2" fill="#FDE68A" />
+              </g>
+            )}
             <path
-              d="M170 52 Q250 18 330 56 T460 48"
-              stroke="#38BDF8"
-              strokeWidth="4"
-              strokeLinecap="round"
-              strokeDasharray="6 6"
-            />
-            <circle cx="290" cy="44" r="10" fill="#38BDF8" />
-          </>
-        ) : (
-          <>
-            <path
-              d="M110 76 C180 58, 250 94, 330 68 C370 55, 395 78, 375 92"
-              stroke="#A7F3D0"
-              strokeWidth="3.5"
-              strokeLinecap="round"
+              d="M0 195 L105 92 L205 162 L325 68 L445 160 L545 96 L640 168 V240 H0 Z"
+              fill="#0B4F32"
+              fillOpacity="0.82"
             />
             <path
-              d="M145 98 C215 84, 280 112, 355 92"
-              stroke="#FDE68A"
-              strokeWidth="2.5"
-              strokeLinecap="round"
+              d="M0 220 L145 128 L275 190 L405 112 L525 186 L640 132 V240 H0 Z"
+              fill="#052316"
+              fillOpacity="0.92"
             />
-          </>
-        )}
-      </svg>
+            {isGlacierScene ? (
+              <>
+                <path
+                  d="M40 84 Q200 28 360 76 T600 58"
+                  stroke="#38BDF8"
+                  strokeWidth="3.5"
+                  strokeOpacity="0.7"
+                  strokeLinecap="round"
+                />
+                <polygon points="325,68 355,162 445,160" fill="#7DD3FC" fillOpacity="0.18" />
+              </>
+            ) : (
+              <>
+                <path
+                  d="M90 104 C180 78, 280 124, 385 90 C445 72, 515 92, 575 74"
+                  stroke="#A7F3D0"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M140 132 C230 112, 325 148, 430 120"
+                  stroke="#FDE68A"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+              </>
+            )}
+          </svg>
+          {!compact && (
+            <div className="absolute bottom-2.5 left-3 right-3 rounded-xl bg-[#041810]/70 backdrop-blur-md border border-[#FDE68A]/25 px-3 py-1.5 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-[#F8F5EC] truncate">
+                {caption}
+              </span>
+              <span className="text-[10px] font-extrabold text-[#F6D773] shrink-0 uppercase">
+                {artStyle || `Sayfa ${pageNumber ?? 1}`}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
       <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-emerald-100/90">
         <span className="truncate">{caption}</span>
         <span className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[#F6D773] font-bold shrink-0">
-          Comprehensible Visual
+          {imageKind === "real_ai" && showLiveImage
+            ? "AI Sahne Görseli"
+            : "Comprehensible Visual"}
         </span>
       </div>
+      {adminStatusText && (
+        <div className="mt-2 rounded-xl bg-black/30 border border-[#FDE68A]/35 px-3 py-1.5 flex items-center gap-2 text-[11px] text-[#FEF08A]">
+          <Info className="w-3.5 h-3.5 shrink-0 text-[#F6D773]" />
+          <span className="leading-snug font-medium">
+            <strong className="font-extrabold">Admin Görsel Durumu:</strong>{" "}
+            {adminStatusText}
+          </span>
+        </div>
+      )}
     </motion.div>
   );
 }
@@ -379,6 +470,7 @@ function NarratorVoiceSelector({
 // ============================================================================
 export function Screen7InteractiveReader() {
   const {
+    isAdmin,
     activeBook,
     currentPageIndex,
     setCurrentPageIndex,
@@ -1089,24 +1181,66 @@ export function Screen7InteractiveReader() {
               </div>
             </div>
 
-            {/* Hikâye Görseli (Tek Tıkla Küçültülebilir / Gizlenebilir) */}
-            <AnimatePresence initial={false}>
-              {activeBook.visualMode !== "Sadece Yazı" && visualState !== "hidden" && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={{ duration: 0.25 }}
-                  className="overflow-hidden"
-                >
-                  <StoryIllustration
-                    theme={page.illustrationTheme}
-                    caption={page.illustrationCaption}
-                    compact={visualState === "compact"}
-                  />
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {/* Hikâye Görseli (Tek Tıkla Küçültülebilir / Gizlenebilir — Boş Kalmama Garantili) */}
+            {(() => {
+              const resolvedPageImageUrl =
+                page.illustrationUrl ||
+                (currentPageIndex === 0 ? activeBook.coverImageUrl : null);
+              const isRichVisualBook =
+                activeBook.visualMode === "Bol Görselli Stüdyo";
+              const shouldShowIllustrationBox =
+                activeBook.visualMode !== "Sadece Yazı" &&
+                visualState !== "hidden" &&
+                (Boolean(resolvedPageImageUrl) ||
+                  isRichVisualBook ||
+                  currentPageIndex === 0 ||
+                  !activeBook.coverImageUrl);
+
+              let adminStatusText: string | null = null;
+              if (isAdmin && activeBook.visualMode !== "Sadece Yazı") {
+                if (activeBook.adminImageStatusTr) {
+                  adminStatusText = activeBook.adminImageStatusTr;
+                } else {
+                  const kind = inferImageKind(
+                    resolvedPageImageUrl || activeBook.coverImageUrl
+                  );
+                  if (kind === "real_ai") {
+                    adminStatusText =
+                      "Gerçek AI görseller Cloudflare Workers AI (FLUX) ile üretildi.";
+                  } else if (kind === "svg_fallback") {
+                    adminStatusText =
+                      "Cloudflare FLUX erişilemedi, 0 TL stilize sahne yedeği kullanıldı.";
+                  } else {
+                    adminStatusText =
+                      "Bu vitrin kitabında 0 TL stilize sahne çizimi kullanılıyor.";
+                  }
+                }
+              }
+
+              return (
+                <AnimatePresence initial={false}>
+                  {shouldShowIllustrationBox && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.25 }}
+                      className="overflow-hidden"
+                    >
+                      <StoryIllustration
+                        theme={page.illustrationTheme}
+                        imageUrl={resolvedPageImageUrl}
+                        caption={page.illustrationCaption}
+                        artStyle={activeBook.artStyle}
+                        pageNumber={page.pageNumber}
+                        compact={visualState === "compact"}
+                        adminStatusText={adminStatusText}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              );
+            })()}
 
             {/* Zen Kitap Metni: Ferah Paragraflar + Odak Modu + 5 Renkli Cam Fosfor */}
             <div
@@ -1982,13 +2116,13 @@ export function Screen9DictionaryShowcase() {
       <div className="text-center space-y-2">
         <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full liquid-pill text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#9A6B10] dark:text-[#F6D773]">
           <Sparkles className="w-3.5 h-3.5" />
-          Ekran 9 • Orijinal &ldquo;Breeze&rdquo; Mücevher Cam Sözlük
+          Lingozera Akademi • Orijinal &ldquo;Breeze&rdquo; Mücevher Cam Sözlük
         </span>
         <h1 className="font-serif font-bold text-2xl sm:text-3xl text-[#13221B] dark:text-white">
           Tıkla-Gör Sözlük & Lexa AI Kartı
         </h1>
         <p className="text-xs sm:text-sm text-[#4A5550] dark:text-[#B4D0C2] max-w-xl mx-auto">
-          Örnek kelimeler arasında geçiş yaparak morfoloji mücevher kutularını ve Lexa AI bağlam analizini test edin; ya da Ekran 7&apos;de doğrudan hikâye içinden tıklayın.
+          Örnek kelimeler arasında geçiş yaparak morfoloji mücevher kutularını ve Lexa AI bağlam analizini inceleyin; ya da Kitap Okuyucu&apos;da doğrudan hikâye içinden tıklayın.
         </p>
       </div>
 

@@ -61,6 +61,7 @@ export interface StoryPage {
   pageNumber: number;
   chapterHeading: string;
   illustrationTheme: "glacier_beast" | "bosphorus_breeze" | "emerald_library" | "deep_focus" | "custom_scroll";
+  illustrationUrl?: string | null;
   illustrationCaption: string;
   audioUrl?: string | null;
   audioVoiceId?: NarratorVoiceId;
@@ -85,6 +86,8 @@ export interface ShowcaseBook {
   targetPhrasalCount: number;
   excludedGrammarCodes: string[];
   coverAccent: "emerald" | "gold" | "glacier" | "amber";
+  coverImageUrl?: string | null;
+  adminImageStatusTr?: string | null;
   pages: StoryPage[];
 }
 
@@ -471,6 +474,8 @@ export interface WordDictionaryCardData {
   meaningsTr: string[];
   morphology: MorphologyPart[];
   lexaContextTr: string;
+  contextSentenceEn?: string;
+  hasCuratedLexa?: boolean;
   examples: { en: string; tr: string }[];
   oxfordUrl: string;
   cambridgeUrl: string;
@@ -830,6 +835,8 @@ export function lookupWordDetails(
       meaningsTr: curated.meaningsTr,
       morphology: curated.morphology,
       lexaContextTr: `${curated.lexaHintTr} Okuduğunuz cümledeki karşılığı: "${contextSentenceTr}"`,
+      contextSentenceEn,
+      hasCuratedLexa: true,
       examples: curated.examples,
       ...urls,
     };
@@ -849,6 +856,8 @@ export function lookupWordDetails(
       meaningsTr: quick.tr,
       morphology: analyzeMorphologyDeterministically(cleaned),
       lexaContextTr: `"${contextSentenceEn}" cümlesinde bu kelime hikâyenin atmosferini ve olay akışını taşıyor. Cümle içi çeviri uyumu: "${contextSentenceTr}"`,
+      contextSentenceEn,
+      hasCuratedLexa: true,
       examples: [
         { en: contextSentenceEn, tr: contextSentenceTr },
       ],
@@ -880,6 +889,8 @@ export function lookupWordDetails(
       meaningsTr: oxfordMatch.meaningsTr,
       morphology: analyzeMorphologyDeterministically(oxfordMatch.word),
       lexaContextTr: `Oxford ${oxfordMatch.level} (#${oxfordMatch.rank}) çekirdek kelimesi. Bu cümlede "${oxfordMatch.definitionTr}" nüansıyla kullanılmıştır.`,
+      contextSentenceEn,
+      hasCuratedLexa: false,
       examples: [{ en: contextSentenceEn, tr: contextSentenceTr }],
       ...urls,
     };
@@ -905,6 +916,8 @@ export function lookupWordDetails(
         { labelTr: "Edat / Parçacık", segment: parts.slice(1).join(" "), meaningTr: "Anlamı dönüştüren phrasal parçacık" },
       ],
       lexaContextTr: `Lingozera 224 Phrasal Verb Envanteri (Grup ${pvMatch.group}): Cümle içinde "${pvMatch.meaningTr}" anlamı katıyor.`,
+      contextSentenceEn,
+      hasCuratedLexa: false,
       examples: [{ en: contextSentenceEn, tr: contextSentenceTr }],
       ...urls,
     };
@@ -922,6 +935,8 @@ export function lookupWordDetails(
     meaningsTr: ["Bağlamsal hikâye kelimesi (Cümle çevirisine bakınız)"],
     morphology: analyzeMorphologyDeterministically(cleaned),
     lexaContextTr: `Lexa AI Bağlam Analizi: "${cleaned}" kelimesi bu cümlede "${contextSentenceTr}" anlam bütünlüğünü tamamlayan yapı taşı olarak görev yapıyor.`,
+    contextSentenceEn,
+    hasCuratedLexa: false,
     examples: [{ en: contextSentenceEn, tr: contextSentenceTr }],
     ...urls,
   };
